@@ -10,16 +10,15 @@
 :root{
   --ink:#0f172a;
   --muted:#64748b;
-  --glass:rgba(255,255,255,0.88);
+  --glass:rgba(255,255,255,0.9);
   --line:rgba(15,23,42,0.14);
   --hot:#e11d48;
   --accent:#0f172a;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:#111}
-#map{position:absolute;inset:0;background:#1e293b}
+html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:#e2e8f0}
+#map{position:absolute;inset:0;background:#e2e8f0}
 
-/* Minimalist floating top bar */
 .bar{
   position:absolute;z-index:1000;
   left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));
@@ -33,7 +32,6 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
 }
 .bar button.on{background:var(--accent);color:#fff}
 
-/* Compact bottom dock */
 .dock{
   position:absolute;z-index:1000;
   left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));
@@ -41,7 +39,7 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
   border:1px solid var(--line);border-radius:16px;padding:8px 10px;
   box-shadow:0 6px 20px rgba(0,0,0,0.18)
 }
-.readout{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:22px}
+.readout{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:20px}
 .big{font-size:18px;font-weight:700;color:var(--hot)}
 .sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sides{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -49,12 +47,12 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
 .actions{display:flex;gap:5px;margin-top:7px}
 .actions button{
   flex:1;border:1px solid var(--line);background:#fff;color:var(--ink);
-  font:600 12px/1 inherit;padding:8px 4px;border-radius:10px;cursor:pointer
+  font:600 11px/1 inherit;padding:8px 3px;border-radius:10px;cursor:pointer
 }
-.actions button:active{transform:scale(0.97);background:#f1f5f9}
+.actions button.active-pill{background:#0f172a;color:#fff;border-color:#0f172a}
+.actions button:active{transform:scale(0.97)}
 .gpsbar{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin-top:6px}
 
-/* Dialog */
 dialog{
   border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);
   width:min(92vw,390px);padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28)
@@ -77,16 +75,27 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 .warn{position:absolute;z-index:2000;left:10px;right:10px;top:64px;background:#fef3c7;border:1px solid #f59e0b;border-radius:12px;padding:8px 10px;font-size:12px}
 .h{width:28px;height:28px;border-radius:50%;background:var(--hot);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.4)}
 .lbl{font-size:11px;font-weight:700;background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:5px;padding:1px 5px;box-shadow:0 1px 3px rgba(0,0,0,0.2)}
+
+/* Base readability modes */
+.base-dim .leaflet-tile-pane .leaflet-layer:first-child{filter:brightness(0.55) saturate(0.55)}
+.base-clean .leaflet-tile-pane .leaflet-layer:first-child{opacity:0!important}
 </style>
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute;pointer-events:none">
   <defs>
-    <filter id="cadFilter" color-interpolation-filters="sRGB">
-      <feMorphology id="fDilate" operator="dilate" radius="0" in="SourceAlpha" result="thick"/>
-      <feFlood id="fColor" flood-color="#ffd60a" flood-opacity="1" result="color"/>
-      <feComposite in="color" in2="thick" operator="in"/>
+    <!-- Crisp tint without bloating small survey numbers into blobs -->
+    <filter id="cadTint" color-interpolation-filters="sRGB">
+      <feFlood id="fTint" flood-color="#ffffff" flood-opacity="1" result="tint"/>
+      <feComposite in="tint" in2="SourceAlpha" operator="in" result="colored"/>
+      <feMorphology id="fDilate" operator="dilate" radius="0" in="SourceAlpha" result="thickAlpha"/>
+      <feFlood id="fEdge" flood-color="#0f172a" flood-opacity="0.85" result="edgeColor"/>
+      <feComposite in="edgeColor" in2="thickAlpha" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="colored"/>
+      </feMerge>
     </filter>
   </defs>
 </svg>
@@ -105,6 +114,7 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 <div class="dock">
   <div id="out"><span class="sub">Tap map to drop a pin.</span></div>
   <div class="actions">
+    <button id="bView">Clear No.</button>
     <button id="bGps">+ GPS</button>
     <button id="bUndo">Undo</button>
     <button id="bClear">Clear</button>
@@ -119,7 +129,7 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 </div>
 
 <dialog id="dSet">
-  <b>Layers & Line Style</b>
+  <b>Layers & Survey Clarity</b>
   <label>Base map
     <select id="base">
       <option value="sat">Satellite (Esri)</option>
@@ -130,21 +140,28 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
   <label class="chk"><input type="checkbox" id="wmsOn">Show cadastral boundary lines</label>
 
   <div class="grid2">
-    <label>Line color
-      <input id="wmsColor" type="color" value="#ffd60a">
+    <label>Line & number color
+      <input id="wmsColor" type="color" value="#ffffff">
     </label>
-    <label>Line thickness
+    <label>Outline / bold
       <select id="wmsThick">
-        <option value="0">1× Thin</option>
-        <option value="1">2× Medium</option>
-        <option value="2">3× Thick</option>
-        <option value="3">4× Bold</option>
+        <option value="0">Sharpest No.</option>
+        <option value="0.5">Soft Halo</option>
+        <option value="1">Bold Outline</option>
       </select>
     </label>
   </div>
 
-  <label>Line opacity
-    <input id="wmsOp" type="range" min="0.2" max="1" step="0.1" value="0.95">
+  <label>Readability mode
+    <select id="viewMode">
+      <option value="sat">Satellite + Crisp Numbers</option>
+      <option value="dim">Dimmed Satellite (Easy to read)</option>
+      <option value="clean">Plain Light Map (Numbers only)</option>
+    </select>
+  </label>
+
+  <label>Boundary opacity
+    <input id="wmsOp" type="range" min="0.3" max="1" step="0.1" value="1">
   </label>
 
   <label>Preset
@@ -191,7 +208,6 @@ const store={
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
 
-// ---------- map (capped at zoom 19 so satellite tiles don't drop out) ----------
 const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:19}).setView([9.0173,76.5753],17);
 L.control.zoom({position:'topright'}).addTo(map);
 map.on('zoomend',()=>{$('zoomLvl').textContent='z'+map.getZoom()});
@@ -209,13 +225,14 @@ let cfg=Object.assign({
   base:'sat',
   url:'https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms',
   layer:'cadastral:KL_Cad',
-  op:0.95,
+  op:1,
   on:true,
   dx:0,
   dy:0,
-  color:'#ffd60a',
-  thick:'1'
-},store.get('cfg_v4',{}));
+  color:'#ffffff',
+  thick:'0.5',
+  viewMode:'dim'
+},store.get('cfg_v5',{}));
 
 const ShiftWMS=L.TileLayer.WMS.extend({
   getTileUrl(c){
@@ -231,12 +248,24 @@ const ShiftWMS=L.TileLayer.WMS.extend({
 
 let baseLayer=null,wmsLayer=null,kmlGroup=L.layerGroup().addTo(map);
 
-function applyLineStyle(){
-  $('fColor').setAttribute('flood-color',cfg.color||'#ffd60a');
-  $('fDilate').setAttribute('radius',String(cfg.thick??'1'));
+function applyClarity(){
+  const mc=$('map');
+  mc.classList.remove('base-dim','base-clean');
+  if(cfg.viewMode==='dim')mc.classList.add('base-dim');
+  if(cfg.viewMode==='clean')mc.classList.add('base-clean');
+  $('bView').classList.toggle('active-pill',cfg.viewMode!=='sat');
+
+  $('fTint').setAttribute('flood-color',cfg.color||'#ffffff');
+  $('fDilate').setAttribute('radius',String(cfg.thick??'0.5'));
+  // Dark halo for light colors, light halo for dark colors
+  const hex=(cfg.color||'#ffffff').replace('#','');
+  const r=parseInt(hex.slice(0,2),16)||255,g=parseInt(hex.slice(2,4),16)||255,b=parseInt(hex.slice(4,6),16)||255;
+  const lum=(0.299*r+0.587*g+0.114*b)/255;
+  $('fEdge').setAttribute('flood-color',lum>0.5?'#0f172a':'#ffffff');
+
   if(wmsLayer&&wmsLayer.getContainer()){
     const el=wmsLayer.getContainer();
-    el.style.filter='url(#cadFilter)';
+    el.style.filter='url(#cadTint)';
     el.style.willChange='filter';
   }
 }
@@ -254,14 +283,20 @@ function applyCfg(){
       opacity:cfg.op,
       maxZoom:19
     }).addTo(map);
-    wmsLayer.on('tileload',applyLineStyle);
-    applyLineStyle();
+    wmsLayer.on('tileload',applyClarity);
   }
-  store.set('cfg_v4',cfg);
+  applyClarity();
+  store.set('cfg_v5',cfg);
 }
 applyCfg();
 
-// ---------- geometry ----------
+// Quick 1-tap cycle: Dimmed Satellite -> Plain Light Map -> Normal Satellite
+$('bView').onclick=()=>{
+  const order=['dim','clean','sat'];
+  cfg.viewMode=order[(order.indexOf(cfg.viewMode)+1)%order.length];
+  applyCfg();
+};
+
 const R=6371008.8;
 const rad=d=>d*Math.PI/180;
 function dist(a,b){
@@ -279,7 +314,6 @@ function areaM2(p){
 }
 const fm=m=>m.toFixed(m<10?2:1)+' m';
 
-// ---------- measuring ----------
 let mode='pin',pts=[],drawn=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),handles=L.layerGroup().addTo(map),aligning=false;
 let pins=store.get('pins',[]);
 
@@ -336,7 +370,6 @@ function addPoint(ll){
 }
 map.on('click',e=>{if(!aligning)addPoint(e.latlng)});
 
-// ---------- pins ----------
 function drawPins(){
   pinLayer.clearLayers();
   pins.forEach(p=>L.circleMarker([p.lat,p.lng],{radius:6,color:'#fff',weight:2,fillColor:'#0f172a',fillOpacity:1}).bindTooltip(p.label,{permanent:true,direction:'top',offset:[0,-6]}).addTo(pinLayer));
@@ -351,7 +384,6 @@ function savePin(ll){
 }
 drawPins();
 
-// ---------- GPS ----------
 let me=null,meDot=null,meRing=null,firstFix=true;
 map.on('locationfound',e=>{
   me=e.latlng;
@@ -373,7 +405,6 @@ $('mPin').onclick=()=>setMode('pin');
 $('mDist').onclick=()=>setMode('dist');
 $('mArea').onclick=()=>setMode('area');
 
-// ---------- settings ----------
 $('bSet').onclick=()=>{
   $('wmsOn').checked=cfg.on;
   $('preset').value=cfg.layer==='cadastral:KL_Cad'||cfg.layer==='cadastral:Kerala_Cad_sisdp_P2'?cfg.layer:'';
@@ -381,15 +412,15 @@ $('bSet').onclick=()=>{
   $('wmsUrl').value=cfg.url;
   $('wmsLayer').value=cfg.layer;
   $('wmsOp').value=cfg.op;
-  $('wmsColor').value=cfg.color||'#ffd60a';
-  $('wmsThick').value=String(cfg.thick??'1');
+  $('wmsColor').value=cfg.color||'#ffffff';
+  $('wmsThick').value=String(cfg.thick??'0.5');
+  $('viewMode').value=cfg.viewMode||'dim';
   $('dSet').showModal();
 };
 $('setClose').onclick=()=>$('dSet').close();
 $('preset').onchange=()=>{const v=$('preset').value;if(v){$('wmsUrl').value='https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms';$('wmsLayer').value=v}};
 $('resetOff').onclick=()=>{cfg.dx=0;cfg.dy=0;applyCfg();$('dSet').close();render()};
 
-// ---------- align boundary lines ----------
 const mc=map.getContainer();let adrag=null;
 $('mAlign').onclick=()=>{
   if(!wmsLayer){alert('Enable boundary lines in Layers first.');return}
@@ -413,7 +444,7 @@ mc.addEventListener('pointerup',e=>{
   const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(256*Math.pow(2,map.getZoom()));
   cfg.dx+=dx*mpp;cfg.dy-=dy*mpp;
   wmsLayer.getContainer().style.transform='';
-  store.set('cfg_v4',cfg);wmsLayer.redraw();render();
+  store.set('cfg_v5',cfg);wmsLayer.redraw();render();
 });
 
 $('setOk').onclick=()=>{
@@ -426,7 +457,8 @@ $('setOk').onclick=()=>{
     dx:cfg.dx,
     dy:cfg.dy,
     color:$('wmsColor').value,
-    thick:$('wmsThick').value
+    thick:$('wmsThick').value,
+    viewMode:$('viewMode').value
   };
   applyCfg();$('dSet').close();
 };
@@ -444,10 +476,10 @@ $('kmlFile').onchange=e=>{
       pm.querySelectorAll('Polygon').forEach(pg=>{
         const c=pg.querySelector('outerBoundaryIs coordinates');if(!c)return;
         const ll=parse(c.textContent);
-        L.polygon(ll,{color:cfg.color||'#ffd60a',weight:3,fillOpacity:.1}).bindTooltip(name,{permanent:!!name}).addTo(kmlGroup);bounds=bounds.concat(ll);
+        L.polygon(ll,{color:cfg.color||'#ffffff',weight:3,fillOpacity:.1}).bindTooltip(name,{permanent:!!name}).addTo(kmlGroup);bounds=bounds.concat(ll);
       });
-      pm.querySelectorAll('LineString coordinates').forEach(c=>{const ll=parse(c.textContent);L.polyline(ll,{color:cfg.color||'#ffd60a',weight:3}).addTo(kmlGroup);bounds=bounds.concat(ll)});
-      pm.querySelectorAll('Point coordinates').forEach(c=>{const ll=parse(c.textContent);if(ll[0]){L.circleMarker(ll[0],{radius:5,color:cfg.color||'#ffd60a'}).bindTooltip(name).addTo(kmlGroup);bounds.push(ll[0])}});
+      pm.querySelectorAll('LineString coordinates').forEach(c=>{const ll=parse(c.textContent);L.polyline(ll,{color:cfg.color||'#ffffff',weight:3}).addTo(kmlGroup);bounds=bounds.concat(ll)});
+      pm.querySelectorAll('Point coordinates').forEach(c=>{const ll=parse(c.textContent);if(ll[0]){L.circleMarker(ll[0],{radius:5,color:cfg.color||'#ffffff'}).bindTooltip(name).addTo(kmlGroup);bounds.push(ll[0])}});
     });
     if(bounds.length)map.fitBounds(bounds);
     $('dSet').close();
@@ -461,7 +493,6 @@ if(location.protocol==='file:'){
   w.hidden=false;
 }
 
-// ---------- pins list & export ----------
 $('bPins').onclick=()=>{
   $('pinList').innerHTML=pins.length?pins.map((p,i)=>'<div style="padding:4px 0"><b>'+esc(p.label)+'</b> '+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+' <a href="#" data-i="'+i+'">del</a></div>').join(''):'No pins yet.';
   $('pinList').querySelectorAll('a').forEach(a=>a.onclick=ev=>{ev.preventDefault();pins.splice(+a.dataset.i,1);store.set('pins',pins);drawPins();$('bPins').click()});
