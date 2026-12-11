@@ -19,7 +19,7 @@
 html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:#e2e8f0}
 #map{position:absolute;inset:0;background:#e2e8f0}
 
-/* Minimalist top bar with dropdowns */
+/* Top bar */
 .bar{
   position:absolute;z-index:1000;
   left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));
@@ -31,9 +31,8 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
   flex:1;border:1px solid var(--line);background:#fff;color:var(--ink);
   font:600 12px/1.1 inherit;padding:8px 8px;border-radius:10px;cursor:pointer
 }
-.bar button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 
-/* Compact bottom dock */
+/* Bottom dock */
 .dock{
   position:absolute;z-index:1000;
   left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));
@@ -45,6 +44,12 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
 .big{font-size:18px;font-weight:700;color:var(--hot)}
 .sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sides{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.apply-bar{margin-top:7px}
+.apply-btn{
+  width:100%;border:0;background:#16a34a;color:#fff;
+  font:700 13px/1 inherit;padding:10px;border-radius:10px;cursor:pointer
+}
 
 .actions{display:flex;gap:5px;margin-top:7px}
 .actions button{
@@ -83,17 +88,21 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 </head>
 <body>
 
-<!-- White lines & white survey numbers with black outline -->
+<!-- Dark outer border around crisp white lines & numbers -->
 <svg width="0" height="0" style="position:absolute;pointer-events:none">
   <defs>
-    <filter id="cadWhiteBlackOutline" color-interpolation-filters="sRGB">
-      <feMorphology id="fOutline" operator="dilate" radius="1" in="SourceAlpha" result="thickAlpha"/>
-      <feFlood flood-color="#000000" flood-opacity="0.95" result="blackFill"/>
-      <feComposite in="blackFill" in2="thickAlpha" operator="in" result="blackOutline"/>
+    <filter id="cadDarkOuterWhite" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <!-- 1. Expand alpha outward to form the dark outer edge -->
+      <feMorphology id="fOuterDilate" operator="dilate" radius="1.4" in="SourceAlpha" result="outerAlpha"/>
+      <feFlood flood-color="#090d16" flood-opacity="1" result="darkFill"/>
+      <feComposite in="darkFill" in2="outerAlpha" operator="in" result="darkBorder"/>
+
+      <!-- 2. Crisp white core on top -->
       <feFlood flood-color="#ffffff" flood-opacity="1" result="whiteFill"/>
       <feComposite in="whiteFill" in2="SourceAlpha" operator="in" result="whiteCore"/>
+
       <feMerge>
-        <feMergeNode in="blackOutline"/>
+        <feMergeNode in="darkBorder"/>
         <feMergeNode in="whiteCore"/>
       </feMerge>
     </filter>
@@ -120,6 +129,9 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 
 <div class="dock">
   <div id="out"><span class="sub">Tap map to drop a pin.</span></div>
+  <div id="alignApplyWrap" class="apply-bar" hidden>
+    <button id="bApplyAlign" class="apply-btn">Apply Alignment</button>
+  </div>
   <div class="actions">
     <button id="bView">Clear No.</button>
     <button id="bGps">+ GPS</button>
@@ -144,19 +156,19 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 
   <label class="chk"><input type="checkbox" id="wmsOn">Show cadastral boundary lines</label>
 
-  <label>Black outline thickness
+  <label>Dark outer border thickness
     <select id="wmsThick">
-      <option value="0.6">Thin outline</option>
-      <option value="1">Medium outline</option>
-      <option value="1.6">Thick outline</option>
+      <option value="0.8">Thin dark edge</option>
+      <option value="1.4">Medium dark edge</option>
+      <option value="2.2">Thick dark edge</option>
     </select>
   </label>
 
   <label>Readability mode
     <select id="viewMode">
+      <option value="sat">Normal Satellite</option>
       <option value="dim">Dimmed Satellite (Easy to read)</option>
       <option value="clean">Plain Light Map (Numbers only)</option>
-      <option value="sat">Normal Satellite</option>
     </select>
   </label>
 
@@ -229,9 +241,9 @@ let cfg=Object.assign({
   on:true,
   dx:0,
   dy:0,
-  thick:'1',
-  viewMode:'dim'
-},store.get('cfg_v6',{}));
+  thick:'1.4',
+  viewMode:'sat'
+},store.get('cfg_v7',{}));
 
 const ShiftWMS=L.TileLayer.WMS.extend({
   getTileUrl(c){
@@ -254,11 +266,11 @@ function applyClarity(){
   if(cfg.viewMode==='clean')mc.classList.add('base-clean');
   $('bView').classList.toggle('active-pill',cfg.viewMode!=='sat');
 
-  $('fOutline').setAttribute('radius',String(cfg.thick??'1'));
+  $('fOuterDilate').setAttribute('radius',String(cfg.thick??'1.4'));
 
   if(wmsLayer&&wmsLayer.getContainer()){
     const el=wmsLayer.getContainer();
-    el.style.filter='url(#cadWhiteBlackOutline)';
+    el.style.filter='url(#cadDarkOuterWhite)';
     el.style.willChange='filter';
   }
 }
@@ -279,12 +291,12 @@ function applyCfg(){
     wmsLayer.on('tileload',applyClarity);
   }
   applyClarity();
-  store.set('cfg_v6',cfg);
+  store.set('cfg_v7',cfg);
 }
 applyCfg();
 
 $('bView').onclick=()=>{
-  const order=['dim','clean','sat'];
+  const order=['sat','dim','clean'];
   cfg.viewMode=order[(order.indexOf(cfg.viewMode)+1)%order.length];
   applyCfg();
 };
@@ -312,10 +324,16 @@ let pins=store.get('pins',[]);
 const mc=map.getContainer();let adrag=null;
 function setAlignState(on){
   aligning=on;
+  $('alignApplyWrap').hidden=!aligning;
   if(aligning){map.dragging.disable();mc.style.touchAction='none'}
   else{map.dragging.enable();mc.style.touchAction=''}
   render();
 }
+
+$('bApplyAlign').onclick=()=>{
+  store.set('cfg_v7',cfg);
+  setAlignState(false);
+};
 
 function setMode(m){
   if(aligning)setAlignState(false);
@@ -365,7 +383,7 @@ function drawShape(){
 function render(){
   const o=$('out');
   if(aligning){
-    o.innerHTML='<div class="readout"><span class="big">Align</span><span class="sub">'+cfg.dx.toFixed(1)+'m E, '+cfg.dy.toFixed(1)+'m N</span></div><div class="sides">Drag map to shift lines; pick Align again in Actions to finish.</div>';
+    o.innerHTML='<div class="readout"><span class="big">Align</span><span class="sub">'+cfg.dx.toFixed(1)+'m E, '+cfg.dy.toFixed(1)+'m N</span></div><div class="sides">Drag map to position lines, then tap Apply Alignment.</div>';
     return;
   }
   if(mode==='pin'){o.innerHTML='<span class="sub">Tap map or “+ GPS” to save a pin.</span>';return}
@@ -426,8 +444,8 @@ $('bSet').onclick=()=>{
   $('wmsUrl').value=cfg.url;
   $('wmsLayer').value=cfg.layer;
   $('wmsOp').value=cfg.op;
-  $('wmsThick').value=String(cfg.thick??'1');
-  $('viewMode').value=cfg.viewMode||'dim';
+  $('wmsThick').value=String(cfg.thick??'1.4');
+  $('viewMode').value=cfg.viewMode||'sat';
   $('dSet').showModal();
 };
 $('setClose').onclick=()=>$('dSet').close();
@@ -448,7 +466,7 @@ mc.addEventListener('pointerup',e=>{
   const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(256*Math.pow(2,map.getZoom()));
   cfg.dx+=dx*mpp;cfg.dy-=dy*mpp;
   wmsLayer.getContainer().style.transform='';
-  store.set('cfg_v6',cfg);wmsLayer.redraw();render();
+  store.set('cfg_v7',cfg);wmsLayer.redraw();render();
 });
 
 $('setOk').onclick=()=>{
