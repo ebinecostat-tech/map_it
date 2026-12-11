@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plot Survey</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--ink:#14213d;--paper:#fbf8f1;--line:#d9d2c0;--hot:#d1380f;--ok:#1f7a4d}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:15px/1.35 system-ui,sans-serif;color:var(--ink)}
+#map{position:absolute;inset:0}
+.bar{position:absolute;z-index:1000;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:6px}
+.bar button,.panel button,dialog button{font:inherit;font-weight:600;border:1px solid var(--ink);background:var(--paper);color:var(--ink);border-radius:8px;padding:10px 6px;flex:1}
+.bar button.on{background:var(--ink);color:var(--paper)}
+.panel{position:absolute;z-index:1000;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));background:var(--paper);border:1px solid var(--ink);border-radius:12px;padding:10px;max-height:46%;overflow:auto}
+.big{font-size:26px;font-weight:700;color:var(--hot)}
+.row{display:flex;gap:6px;margin-top:8px}
+.sides{margin:4px 0;color:#444;font-size:13px}
+.gps{font-size:12px;color:#555}
+dialog{border:1px solid var(--ink);border-radius:12px;background:var(--paper);color:var(--ink);width:min(92vw,420px)}
+dialog input,dialog select{width:100%;font:inherit;padding:8px;margin:4px 0 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.warn{position:absolute;z-index:2000;left:8px;right:8px;top:62px;background:#fff3cd;border:1px solid #b58900;border-radius:8px;padding:8px;font-size:13px}
+.h{width:30px;height:30px;border-radius:50%;background:var(--hot);border:3px solid #fff;box-shadow:0 0 0 1px var(--ink),0 2px 6px #0006}
+dialog input[type=checkbox]{width:auto;margin-right:6px}
+.lbl{font-size:12px;font-weight:700;background:var(--paper);border:1px solid var(--ink);border-radius:4px;padding:1px 4px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="warn" class="warn" hidden></div>
+
+<div class="bar">
+  <button id="mPin" class="on">Pin</button>
+  <button id="mDist">Distance</button>
+  <button id="mArea">Area</button>
+  <button id="mAlign">Align</button>
+  <button id="bSet">Layers</button>
+</div>
+
+<div class="panel">
+  <div id="out"><span class="gps">Tap the map to place a pin.</span></div>
+  <div class="row">
+    <button id="bGps">+ My GPS point</button>
+    <button id="bUndo">Undo</button>
+    <button id="bClear">Clear</button>
+  </div>
+  <div class="row">
+    <button id="bPins">Saved pins (0)</button>
+    <button id="bExport">Export</button>
+    <button id="bCenter">Find me</button>
+  </div>
+  <div class="gps" id="gps">Waiting for GPS…</div>
+</div>
+
+<dialog id="dSet">
+  <b>Map layers</b>
+  <label>Base map
+    <select id="base"><option value="sat">Satellite (Esri)</option><option value="osm">Street (OpenStreetMap)</option></select>
+  </label>
+  <label><input type="checkbox" id="wmsOn">Show boundary lines</label>
+  <label>Preset
+    <select id="preset"><option value="cadastral:KL_Cad">Kerala cadastral (KL_Cad)</option><option value="cadastral:Kerala_Cad_sisdp_P2">Kerala cadastral (alternate)</option><option value="">Custom</option></select>
+  </label>
+  <label>Boundary WMS address (Bhuvan or other)
+    <input id="wmsUrl" placeholder="https://…/wms">
+  </label>
+  <label>WMS layer name
+    <input id="wmsLayer" placeholder="layer name">
+  </label>
+  <label>Boundary opacity
+    <input id="wmsOp" type="range" min="0.2" max="1" step="0.1" value="0.8">
+  </label>
+  <label>KML file (your own plot boundaries)
+    <input id="kmlFile" type="file" accept=".kml">
+  </label>
+  <div class="row"><button id="resetOff">Reset alignment</button></div>
+  <div class="row"><button id="setOk">Apply</button><button id="setClose">Close</button></div>
+</dialog>
+
+<dialog id="dPins">
+  <b>Saved pins</b>
+  <div id="pinList" class="sides"></div>
+  <div class="row"><button id="pinsClose">Close</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+if(typeof L==='undefined'){const w=$('warn');w.textContent='The map library did not load. Check your internet, and open this page from its web link in Chrome, not from the Files or Drive app.';w.hidden=false;throw new Error('Leaflet missing')}
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+
+// ---------- map ----------
+const map=L.map('map',{zoomControl:false,maxZoom:20}).setView([9.0173,76.5753],17);
+L.control.zoom({position:'topright'}).addTo(map);
+const bases={
+  sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:20,attribution:'Esri'}),
+  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:20,attribution:'OpenStreetMap'})
+};
+let cfg=Object.assign({base:'sat',url:'https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms',layer:'cadastral:KL_Cad',op:0.8,on:true,dx:0,dy:0},store.get('cfg2',{}));
+const ShiftWMS=L.TileLayer.WMS.extend({
+  getTileUrl(c){
+    const u=L.TileLayer.WMS.prototype.getTileUrl.call(this,c);
+    const k=1/Math.cos(map.getCenter().lat*Math.PI/180);
+    return u.replace(/bbox=([^&]+)/i,(m,v)=>{const b=v.split(',').map(Number);const sx=-cfg.dx*k,sy=-cfg.dy*k;return 'bbox='+[b[0]+sx,b[1]+sy,b[2]+sx,b[3]+sy].join(',')});
+  }
+});
+let baseLayer=null,wmsLayer=null,kmlGroup=L.layerGroup().addTo(map);
+
+function applyCfg(){
+  if(baseLayer)map.removeLayer(baseLayer);
+  baseLayer=bases[cfg.base].addTo(map);baseLayer.bringToBack();
+  if(wmsLayer){map.removeLayer(wmsLayer);wmsLayer=null}
+  if(cfg.on&&cfg.url&&cfg.layer){
+    wmsLayer=new ShiftWMS(cfg.url,{layers:cfg.layer,format:'image/png',transparent:true,opacity:cfg.op,maxZoom:20}).addTo(map);
+  }
+  store.set('cfg2',cfg);
+}
+applyCfg();
+
+// ---------- geometry ----------
+const R=6371008.8;
+const rad=d=>d*Math.PI/180;
+function dist(a,b){
+  const dLa=rad(b.lat-a.lat),dLo=rad(b.lng-a.lng);
+  const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function areaM2(p){
+  if(p.length<3)return 0;
+  const lat0=rad(p.reduce((s,x)=>s+x.lat,0)/p.length);
+  const xy=p.map(x=>[R*rad(x.lng)*Math.cos(lat0),R*rad(x.lat)]);
+  let s=0;
+  for(let i=0;i<xy.length;i++){const j=(i+1)%xy.length;s+=xy[i][0]*xy[j][1]-xy[j][0]*xy[i][1]}
+  return Math.abs(s)/2;
+}
+const fm=m=>m.toFixed(m<10?2:1)+' m';
+
+// ---------- measuring ----------
+let mode='pin',pts=[],drawn=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),handles=L.layerGroup().addTo(map),aligning=false;
+let pins=store.get('pins',[]);
+
+function setMode(m){
+  mode=m;pts=[];redraw();
+  ['Pin','Dist','Area'].forEach(n=>$('m'+n).classList.toggle('on',('m'+n)===({pin:'mPin',dist:'mDist',area:'mArea'})[m]));
+  render();
+}
+function drawHandles(){
+  handles.clearLayers();
+  if(mode==='pin')return;
+  pts.forEach((p,i)=>{
+    const m=L.marker([p.lat,p.lng],{draggable:true,icon:L.divIcon({className:'',html:'<div class="h"></div>',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(handles);
+    m.on('drag',e=>{const ll=e.target.getLatLng();pts[i]={lat:ll.lat,lng:ll.lng};drawShape();render()});
+  });
+}
+function redraw(){drawHandles();drawShape()}
+function drawShape(){
+  drawn.clearLayers();
+  const ll=pts.map(p=>[p.lat,p.lng]);
+  if(mode==='area'&&pts.length>=3)L.polygon(ll,{color:'#d1380f',weight:3,fillOpacity:.15}).addTo(drawn);
+  else if(pts.length>1)L.polyline(ll,{color:'#d1380f',weight:3}).addTo(drawn);
+  
+  const n=mode==='area'&&pts.length>2?pts.length:pts.length-1;
+  for(let i=0;i<n;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length];
+    L.marker([(a.lat+b.lat)/2,(a.lng+b.lng)/2],{interactive:false,icon:L.divIcon({className:'',html:'<span class="lbl">'+fm(dist(a,b))+'</span>',iconSize:[0,0]})}).addTo(drawn);
+  }
+}
+function render(){
+  const o=$('out');
+  if(aligning){o.innerHTML='<div class="big">Align mode</div><div class="sides">Drag the map to slide the boundary lines onto the satellite image. Shift: '+cfg.dx.toFixed(1)+' m east, '+cfg.dy.toFixed(1)+' m north. Tap Align again when done.</div>';return}
+  if(mode==='pin'){o.innerHTML='<span class="gps">Tap the map, or use “+ My GPS point”, to save a pin.</span>';return}
+  if(!pts.length){o.innerHTML='<span class="gps">Tap corners on the map, or stand at each corner and press “+ My GPS point”.</span>';return}
+  const closed=mode==='area'&&pts.length>2,n=closed?pts.length:pts.length-1;
+  let sides=[],tot=0;
+  for(let i=0;i<n;i++){const d=dist(pts[i],pts[(i+1)%pts.length]);tot+=d;sides.push(d)}
+  let h='';
+  if(mode==='dist'){h='<div class="big">'+fm(tot)+'</div>'}
+  else{
+    const a=areaM2(pts);
+    h='<div class="big">'+(a/40.4686).toFixed(2)+' cents</div><div>'+a.toFixed(1)+' m² · '+(a/10000).toFixed(4)+' ha · perimeter '+fm(tot)+'</div>';
+  }
+  h+='<div class="sides">'+(sides.length?sides.map((d,i)=>'Side '+(i+1)+': '+fm(d)).join(' · '):'Add one more point')+'</div>';
+  o.innerHTML=h;
+}
+function addPoint(ll){
+  if(mode==='pin'){savePin(ll);return}
+  pts.push({lat:ll.lat,lng:ll.lng});redraw();render();
+}
+map.on('click',e=>{if(!aligning)addPoint(e.latlng)});
+
+// ---------- pins ----------
+function drawPins(){
+  pinLayer.clearLayers();
+  pins.forEach(p=>L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:'#14213d',fillOpacity:1}).bindTooltip(p.label,{permanent:true,direction:'top',offset:[0,-6]}).addTo(pinLayer));
+  $('bPins').textContent='Saved pins ('+pins.length+')';
+}
+function savePin(ll){
+  const label=prompt('Label for this pin (survey no., corner, etc.)','');
+  if(label===null)return;
+  const notes=prompt('Notes (optional)','')||'';
+  pins.push({label:label||('Pin '+(pins.length+1)),notes,lat:ll.lat,lng:ll.lng,time:new Date().toISOString()});
+  store.set('pins',pins);drawPins();
+}
+drawPins();
+
+// ---------- GPS ----------
+let me=null,meDot=null,meRing=null,firstFix=true;
+map.on('locationfound',e=>{
+  me=e.latlng;
+  if(!meDot){meDot=L.circleMarker(me,{radius:8,color:'#fff',weight:3,fillColor:'#1f6feb',fillOpacity:1}).addTo(map);meRing=L.circle(me,{radius:e.accuracy,color:'#1f6feb',weight:1,fillOpacity:.1}).addTo(map)}
+  else{meDot.setLatLng(me);meRing.setLatLng(me).setRadius(e.accuracy)}
+  $('gps').textContent=me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · accuracy ±'+Math.round(e.accuracy)+' m';
+  if(firstFix){map.setView(me,19);firstFix=false}
+});
+map.on('locationerror',e=>{$('gps').textContent='GPS unavailable: '+e.message+' (needs https and location permission)'});
+map.locate({watch:true,enableHighAccuracy:true});
+
+$('bGps').onclick=()=>{
+  if(!me){alert('No GPS fix yet. Wait for the blue dot.');return}
+  addPoint(me);
+};
+$('bCenter').onclick=()=>{if(me)map.setView(me,19)};
+$('bUndo').onclick=()=>{pts.pop();redraw();render()};
+$('bClear').onclick=()=>{pts=[];redraw();render()};
+$('mPin').onclick=()=>setMode('pin');
+$('mDist').onclick=()=>setMode('dist');
+$('mArea').onclick=()=>setMode('area');
+
+// ---------- settings ----------
+$('bSet').onclick=()=>{
+  $('wmsOn').checked=cfg.on;$('preset').value=cfg.layer==='cadastral:KL_Cad'||cfg.layer==='cadastral:Kerala_Cad_sisdp_P2'?cfg.layer:'';$('base').value=cfg.base;$('wmsUrl').value=cfg.url;$('wmsLayer').value=cfg.layer;$('wmsOp').value=cfg.op;
+  $('dSet').showModal();
+};
+$('setClose').onclick=()=>$('dSet').close();
+$('preset').onchange=()=>{const v=$('preset').value;if(v){$('wmsUrl').value='https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms';$('wmsLayer').value=v}};
+$('resetOff').onclick=()=>{cfg.dx=0;cfg.dy=0;applyCfg();$('dSet').close();render()};
+
+// ---------- align boundary lines by dragging ----------
+const mc=map.getContainer();let adrag=null;
+$('mAlign').onclick=()=>{
+  if(!wmsLayer){alert('Turn on boundary lines first (Layers).');return}
+  aligning=!aligning;
+  $('mAlign').classList.toggle('on',aligning);
+  if(aligning){map.dragging.disable();mc.style.touchAction='none'}else{map.dragging.enable();mc.style.touchAction=''}
+  render();
+};
+mc.addEventListener('pointerdown',e=>{
+  if(!aligning||!wmsLayer||e.target.closest('.leaflet-control'))return;
+  adrag={x:e.clientX,y:e.clientY};mc.setPointerCapture(e.pointerId);
+});
+mc.addEventListener('pointermove',e=>{
+  if(!adrag)return;
+  wmsLayer.getContainer().style.transform='translate('+(e.clientX-adrag.x)+'px,'+(e.clientY-adrag.y)+'px)';
+});
+mc.addEventListener('pointerup',e=>{
+  if(!adrag)return;
+  const dx=e.clientX-adrag.x,dy=e.clientY-adrag.y;adrag=null;
+  const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(256*Math.pow(2,map.getZoom()));
+  cfg.dx+=dx*mpp;cfg.dy-=dy*mpp;
+  wmsLayer.getContainer().style.transform='';
+  store.set('cfg2',cfg);wmsLayer.redraw();render();
+});
+$('setOk').onclick=()=>{
+  cfg={base:$('base').value,url:$('wmsUrl').value.trim(),layer:$('wmsLayer').value.trim(),op:+$('wmsOp').value,on:$('wmsOn').checked,dx:cfg.dx,dy:cfg.dy};
+  applyCfg();$('dSet').close();
+};
+$('kmlFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    kmlGroup.clearLayers();
+    const doc=new DOMParser().parseFromString(r.result,'text/xml');
+    const parse=t=>t.trim().split(/\s+/).map(s=>{const [lo,la]=s.split(',').map(Number);return [la,lo]}).filter(x=>!isNaN(x[0]));
+    let bounds=[];
+    doc.querySelectorAll('Placemark').forEach(pm=>{
+      const name=(pm.querySelector('name')||{}).textContent||'';
+      pm.querySelectorAll('Polygon').forEach(pg=>{
+        const c=pg.querySelector('outerBoundaryIs coordinates');if(!c)return;
+        const ll=parse(c.textContent);
+        L.polygon(ll,{color:'#ffd60a',weight:3,fillOpacity:.1}).bindTooltip(name,{permanent:!!name}).addTo(kmlGroup);bounds=bounds.concat(ll);
+      });
+      pm.querySelectorAll('LineString coordinates').forEach(c=>{const ll=parse(c.textContent);L.polyline(ll,{color:'#ffd60a',weight:3}).addTo(kmlGroup);bounds=bounds.concat(ll)});
+      pm.querySelectorAll('Point coordinates').forEach(c=>{const ll=parse(c.textContent);if(ll[0]){L.circleMarker(ll[0],{radius:5,color:'#ffd60a'}).bindTooltip(name).addTo(kmlGroup);bounds.push(ll[0])}});
+    });
+    if(bounds.length)map.fitBounds(bounds);
+    $('dSet').close();
+  };
+  r.readAsText(f);
+};
+
+if(location.protocol==='file:'){const w=$('warn');w.textContent='GPS does not work when this file is opened directly. Put it on a free https page first (see the steps I gave you).';w.hidden=false}
+
+// ---------- pins list & export ----------
+$('bPins').onclick=()=>{
+  $('pinList').innerHTML=pins.length?pins.map((p,i)=>'<div><b>'+esc(p.label)+'</b> '+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+' <a href="#" data-i="'+i+'">delete</a></div>').join(''):'No pins yet.';
+  $('pinList').querySelectorAll('a').forEach(a=>a.onclick=ev=>{ev.preventDefault();pins.splice(+a.dataset.i,1);store.set('pins',pins);drawPins();$('bPins').click()});
+  $('dPins').showModal();
+};
+$('pinsClose').onclick=()=>$('dPins').close();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+$('bExport').onclick=async()=>{
+  const day=new Date().toISOString().slice(0,10);
+  const files=[];
+  if(pins.length){
+    const csv='label,notes,lat,lng,time\n'+pins.map(p=>[p.label,p.notes,p.lat,p.lng,p.time].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+    const kml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+pins.map(p=>'<Placemark><name>'+esc(p.label)+'</name><description>'+esc(p.notes)+'</description><Point><coordinates>'+p.lng+','+p.lat+',0</coordinates></Point></Placemark>').join('')+'</Document></kml>';
+    files.push(new File([csv],'pins-'+day+'.csv',{type:'text/csv'}),new File([kml],'pins-'+day+'.kml',{type:'application/vnd.google-earth.kml+xml'}));
+  }
+  if(mode==='area'&&pts.length>2){
+    const a=areaM2(pts);
+    const ring=pts.concat([pts[0]]).map(p=>p.lng+','+p.lat+',0').join(' ');
+    const kml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Plot '+a.toFixed(1)+' m2</name><Polygon><outerBoundaryIs><LinearRing><coordinates>'+ring+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
+    files.push(new File([kml],'plot-'+day+'.kml',{type:'application/vnd.google-earth.kml+xml'}));
+  }
+  if(!files.length){alert('Nothing to export yet. Save a pin or measure an area first.');return}
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Plot survey '+day});return}
+  }catch(e){if(e.name==='AbortError')return}
+  files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()});
+};
+</script>
+</body>
+</html>
