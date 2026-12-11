@@ -19,19 +19,21 @@
 html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:#e2e8f0}
 #map{position:absolute;inset:0;background:#e2e8f0}
 
+/* Minimalist top bar with dropdowns */
 .bar{
   position:absolute;z-index:1000;
   left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));
-  display:flex;gap:4px;padding:4px;
+  display:flex;gap:6px;padding:6px;
   background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,0.14)
 }
-.bar button{
-  flex:1;border:0;background:transparent;color:var(--ink);
-  font:600 12px/1 inherit;padding:9px 4px;border-radius:10px;cursor:pointer
+.bar select,.bar button{
+  flex:1;border:1px solid var(--line);background:#fff;color:var(--ink);
+  font:600 12px/1.1 inherit;padding:8px 8px;border-radius:10px;cursor:pointer
 }
-.bar button.on{background:var(--accent);color:#fff}
+.bar button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 
+/* Compact bottom dock */
 .dock{
   position:absolute;z-index:1000;
   left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));
@@ -53,6 +55,7 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
 .actions button:active{transform:scale(0.97)}
 .gpsbar{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin-top:6px}
 
+/* Dialog */
 dialog{
   border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);
   width:min(92vw,390px);padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28)
@@ -64,10 +67,8 @@ dialog input[type=text],dialog input[type=url],dialog input:not([type]),dialog s
   width:100%;font:14px/1.2 inherit;color:var(--ink);padding:8px 10px;margin-top:4px;
   border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc
 }
-dialog input[type=color]{width:100%;height:38px;padding:2px;margin-top:4px;border:1px solid #cbd5e1;border-radius:10px;background:#fff}
 dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 .chk{display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--ink);margin-top:10px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .drow{display:flex;gap:8px;margin-top:12px}
 .drow button{flex:1;font:600 13px/1 inherit;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:var(--ink)}
 .drow button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -76,25 +77,24 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 .h{width:28px;height:28px;border-radius:50%;background:var(--hot);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.4)}
 .lbl{font-size:11px;font-weight:700;background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:5px;padding:1px 5px;box-shadow:0 1px 3px rgba(0,0,0,0.2)}
 
-/* Base readability modes */
 .base-dim .leaflet-tile-pane .leaflet-layer:first-child{filter:brightness(0.55) saturate(0.55)}
 .base-clean .leaflet-tile-pane .leaflet-layer:first-child{opacity:0!important}
 </style>
 </head>
 <body>
 
+<!-- White lines & white survey numbers with black outline -->
 <svg width="0" height="0" style="position:absolute;pointer-events:none">
   <defs>
-    <!-- Crisp tint without bloating small survey numbers into blobs -->
-    <filter id="cadTint" color-interpolation-filters="sRGB">
-      <feFlood id="fTint" flood-color="#ffffff" flood-opacity="1" result="tint"/>
-      <feComposite in="tint" in2="SourceAlpha" operator="in" result="colored"/>
-      <feMorphology id="fDilate" operator="dilate" radius="0" in="SourceAlpha" result="thickAlpha"/>
-      <feFlood id="fEdge" flood-color="#0f172a" flood-opacity="0.85" result="edgeColor"/>
-      <feComposite in="edgeColor" in2="thickAlpha" operator="in" result="halo"/>
+    <filter id="cadWhiteBlackOutline" color-interpolation-filters="sRGB">
+      <feMorphology id="fOutline" operator="dilate" radius="1" in="SourceAlpha" result="thickAlpha"/>
+      <feFlood flood-color="#000000" flood-opacity="0.95" result="blackFill"/>
+      <feComposite in="blackFill" in2="thickAlpha" operator="in" result="blackOutline"/>
+      <feFlood flood-color="#ffffff" flood-opacity="1" result="whiteFill"/>
+      <feComposite in="whiteFill" in2="SourceAlpha" operator="in" result="whiteCore"/>
       <feMerge>
-        <feMergeNode in="halo"/>
-        <feMergeNode in="colored"/>
+        <feMergeNode in="blackOutline"/>
+        <feMergeNode in="whiteCore"/>
       </feMerge>
     </filter>
   </defs>
@@ -104,10 +104,17 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 <div id="warn" class="warn" hidden></div>
 
 <div class="bar">
-  <button id="mPin" class="on">Pin</button>
-  <button id="mDist">Dist</button>
-  <button id="mArea">Area</button>
-  <button id="mAlign">Align</button>
+  <select id="toolMenu" aria-label="Tool">
+    <option value="pin">Tool: Pin</option>
+    <option value="dist">Tool: Distance</option>
+    <option value="area">Tool: Measure Area</option>
+  </select>
+  <select id="actionMenu" aria-label="Actions">
+    <option value="">Actions…</option>
+    <option value="align">Align Lines</option>
+    <option value="undo">Undo Point</option>
+    <option value="clear">Clear</option>
+  </select>
   <button id="bSet">Layers</button>
 </div>
 
@@ -116,8 +123,6 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
   <div class="actions">
     <button id="bView">Clear No.</button>
     <button id="bGps">+ GPS</button>
-    <button id="bUndo">Undo</button>
-    <button id="bClear">Clear</button>
     <button id="bPins">Pins (0)</button>
     <button id="bExport">Export</button>
     <button id="bCenter">Me</button>
@@ -129,7 +134,7 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 </div>
 
 <dialog id="dSet">
-  <b>Layers & Survey Clarity</b>
+  <b>Layers & Line Style</b>
   <label>Base map
     <select id="base">
       <option value="sat">Satellite (Esri)</option>
@@ -139,24 +144,19 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 
   <label class="chk"><input type="checkbox" id="wmsOn">Show cadastral boundary lines</label>
 
-  <div class="grid2">
-    <label>Line & number color
-      <input id="wmsColor" type="color" value="#ffffff">
-    </label>
-    <label>Outline / bold
-      <select id="wmsThick">
-        <option value="0">Sharpest No.</option>
-        <option value="0.5">Soft Halo</option>
-        <option value="1">Bold Outline</option>
-      </select>
-    </label>
-  </div>
+  <label>Black outline thickness
+    <select id="wmsThick">
+      <option value="0.6">Thin outline</option>
+      <option value="1">Medium outline</option>
+      <option value="1.6">Thick outline</option>
+    </select>
+  </label>
 
   <label>Readability mode
     <select id="viewMode">
-      <option value="sat">Satellite + Crisp Numbers</option>
       <option value="dim">Dimmed Satellite (Easy to read)</option>
       <option value="clean">Plain Light Map (Numbers only)</option>
+      <option value="sat">Normal Satellite</option>
     </select>
   </label>
 
@@ -229,10 +229,9 @@ let cfg=Object.assign({
   on:true,
   dx:0,
   dy:0,
-  color:'#ffffff',
-  thick:'0.5',
+  thick:'1',
   viewMode:'dim'
-},store.get('cfg_v5',{}));
+},store.get('cfg_v6',{}));
 
 const ShiftWMS=L.TileLayer.WMS.extend({
   getTileUrl(c){
@@ -255,17 +254,11 @@ function applyClarity(){
   if(cfg.viewMode==='clean')mc.classList.add('base-clean');
   $('bView').classList.toggle('active-pill',cfg.viewMode!=='sat');
 
-  $('fTint').setAttribute('flood-color',cfg.color||'#ffffff');
-  $('fDilate').setAttribute('radius',String(cfg.thick??'0.5'));
-  // Dark halo for light colors, light halo for dark colors
-  const hex=(cfg.color||'#ffffff').replace('#','');
-  const r=parseInt(hex.slice(0,2),16)||255,g=parseInt(hex.slice(2,4),16)||255,b=parseInt(hex.slice(4,6),16)||255;
-  const lum=(0.299*r+0.587*g+0.114*b)/255;
-  $('fEdge').setAttribute('flood-color',lum>0.5?'#0f172a':'#ffffff');
+  $('fOutline').setAttribute('radius',String(cfg.thick??'1'));
 
   if(wmsLayer&&wmsLayer.getContainer()){
     const el=wmsLayer.getContainer();
-    el.style.filter='url(#cadTint)';
+    el.style.filter='url(#cadWhiteBlackOutline)';
     el.style.willChange='filter';
   }
 }
@@ -286,11 +279,10 @@ function applyCfg(){
     wmsLayer.on('tileload',applyClarity);
   }
   applyClarity();
-  store.set('cfg_v5',cfg);
+  store.set('cfg_v6',cfg);
 }
 applyCfg();
 
-// Quick 1-tap cycle: Dimmed Satellite -> Plain Light Map -> Normal Satellite
 $('bView').onclick=()=>{
   const order=['dim','clean','sat'];
   cfg.viewMode=order[(order.indexOf(cfg.viewMode)+1)%order.length];
@@ -317,11 +309,38 @@ const fm=m=>m.toFixed(m<10?2:1)+' m';
 let mode='pin',pts=[],drawn=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),handles=L.layerGroup().addTo(map),aligning=false;
 let pins=store.get('pins',[]);
 
-function setMode(m){
-  mode=m;pts=[];redraw();
-  ['Pin','Dist','Area'].forEach(n=>$('m'+n).classList.toggle('on',('m'+n)===({pin:'mPin',dist:'mDist',area:'mArea'})[m]));
+const mc=map.getContainer();let adrag=null;
+function setAlignState(on){
+  aligning=on;
+  if(aligning){map.dragging.disable();mc.style.touchAction='none'}
+  else{map.dragging.enable();mc.style.touchAction=''}
   render();
 }
+
+function setMode(m){
+  if(aligning)setAlignState(false);
+  mode=m;pts=[];redraw();
+  $('toolMenu').value=m;
+  render();
+}
+
+$('toolMenu').onchange=e=>setMode(e.target.value);
+
+$('actionMenu').onchange=e=>{
+  const v=e.target.value;
+  e.target.value='';
+  if(!v)return;
+  if(v==='align'){
+    if(!wmsLayer){alert('Enable boundary lines in Layers first.');return}
+    setAlignState(!aligning);
+  }else if(v==='undo'){
+    pts.pop();redraw();render();
+  }else if(v==='clear'){
+    if(aligning)setAlignState(false);
+    pts=[];redraw();render();
+  }
+};
+
 function drawHandles(){
   handles.clearLayers();
   if(mode==='pin')return;
@@ -346,7 +365,7 @@ function drawShape(){
 function render(){
   const o=$('out');
   if(aligning){
-    o.innerHTML='<div class="readout"><span class="big">Align</span><span class="sub">'+cfg.dx.toFixed(1)+'m E, '+cfg.dy.toFixed(1)+'m N</span></div><div class="sides">Drag map to shift lines; tap Align again to finish.</div>';
+    o.innerHTML='<div class="readout"><span class="big">Align</span><span class="sub">'+cfg.dx.toFixed(1)+'m E, '+cfg.dy.toFixed(1)+'m N</span></div><div class="sides">Drag map to shift lines; pick Align again in Actions to finish.</div>';
     return;
   }
   if(mode==='pin'){o.innerHTML='<span class="sub">Tap map or “+ GPS” to save a pin.</span>';return}
@@ -399,11 +418,6 @@ map.locate({watch:true,enableHighAccuracy:true});
 
 $('bGps').onclick=()=>{if(!me){alert('Waiting for GPS fix.');return}addPoint(me)};
 $('bCenter').onclick=()=>{if(me)map.setView(me,18)};
-$('bUndo').onclick=()=>{pts.pop();redraw();render()};
-$('bClear').onclick=()=>{pts=[];redraw();render()};
-$('mPin').onclick=()=>setMode('pin');
-$('mDist').onclick=()=>setMode('dist');
-$('mArea').onclick=()=>setMode('area');
 
 $('bSet').onclick=()=>{
   $('wmsOn').checked=cfg.on;
@@ -412,8 +426,7 @@ $('bSet').onclick=()=>{
   $('wmsUrl').value=cfg.url;
   $('wmsLayer').value=cfg.layer;
   $('wmsOp').value=cfg.op;
-  $('wmsColor').value=cfg.color||'#ffffff';
-  $('wmsThick').value=String(cfg.thick??'0.5');
+  $('wmsThick').value=String(cfg.thick??'1');
   $('viewMode').value=cfg.viewMode||'dim';
   $('dSet').showModal();
 };
@@ -421,15 +434,6 @@ $('setClose').onclick=()=>$('dSet').close();
 $('preset').onchange=()=>{const v=$('preset').value;if(v){$('wmsUrl').value='https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms';$('wmsLayer').value=v}};
 $('resetOff').onclick=()=>{cfg.dx=0;cfg.dy=0;applyCfg();$('dSet').close();render()};
 
-const mc=map.getContainer();let adrag=null;
-$('mAlign').onclick=()=>{
-  if(!wmsLayer){alert('Enable boundary lines in Layers first.');return}
-  aligning=!aligning;
-  $('mAlign').classList.toggle('on',aligning);
-  if(aligning){map.dragging.disable();mc.style.touchAction='none'}
-  else{map.dragging.enable();mc.style.touchAction=''}
-  render();
-};
 mc.addEventListener('pointerdown',e=>{
   if(!aligning||!wmsLayer||e.target.closest('.leaflet-control'))return;
   adrag={x:e.clientX,y:e.clientY};mc.setPointerCapture(e.pointerId);
@@ -444,7 +448,7 @@ mc.addEventListener('pointerup',e=>{
   const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(256*Math.pow(2,map.getZoom()));
   cfg.dx+=dx*mpp;cfg.dy-=dy*mpp;
   wmsLayer.getContainer().style.transform='';
-  store.set('cfg_v5',cfg);wmsLayer.redraw();render();
+  store.set('cfg_v6',cfg);wmsLayer.redraw();render();
 });
 
 $('setOk').onclick=()=>{
@@ -456,7 +460,6 @@ $('setOk').onclick=()=>{
     on:$('wmsOn').checked,
     dx:cfg.dx,
     dy:cfg.dy,
-    color:$('wmsColor').value,
     thick:$('wmsThick').value,
     viewMode:$('viewMode').value
   };
@@ -476,10 +479,10 @@ $('kmlFile').onchange=e=>{
       pm.querySelectorAll('Polygon').forEach(pg=>{
         const c=pg.querySelector('outerBoundaryIs coordinates');if(!c)return;
         const ll=parse(c.textContent);
-        L.polygon(ll,{color:cfg.color||'#ffffff',weight:3,fillOpacity:.1}).bindTooltip(name,{permanent:!!name}).addTo(kmlGroup);bounds=bounds.concat(ll);
+        L.polygon(ll,{color:'#ffffff',weight:3,fillOpacity:.1}).bindTooltip(name,{permanent:!!name}).addTo(kmlGroup);bounds=bounds.concat(ll);
       });
-      pm.querySelectorAll('LineString coordinates').forEach(c=>{const ll=parse(c.textContent);L.polyline(ll,{color:cfg.color||'#ffffff',weight:3}).addTo(kmlGroup);bounds=bounds.concat(ll)});
-      pm.querySelectorAll('Point coordinates').forEach(c=>{const ll=parse(c.textContent);if(ll[0]){L.circleMarker(ll[0],{radius:5,color:cfg.color||'#ffffff'}).bindTooltip(name).addTo(kmlGroup);bounds.push(ll[0])}});
+      pm.querySelectorAll('LineString coordinates').forEach(c=>{const ll=parse(c.textContent);L.polyline(ll,{color:'#ffffff',weight:3}).addTo(kmlGroup);bounds=bounds.concat(ll)});
+      pm.querySelectorAll('Point coordinates').forEach(c=>{const ll=parse(c.textContent);if(ll[0]){L.circleMarker(ll[0],{radius:5,color:'#ffffff'}).bindTooltip(name).addTo(kmlGroup);bounds.push(ll[0])}});
     });
     if(bounds.length)map.fitBounds(bounds);
     $('dSet').close();
