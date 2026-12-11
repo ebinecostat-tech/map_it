@@ -19,7 +19,6 @@
 html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:#e2e8f0}
 #map{position:absolute;inset:0;background:#e2e8f0}
 
-/* Top bar */
 .bar{
   position:absolute;z-index:1000;
   left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));
@@ -32,7 +31,6 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
   font:600 12px/1.1 inherit;padding:8px 8px;border-radius:10px;cursor:pointer
 }
 
-/* Bottom dock */
 .dock{
   position:absolute;z-index:1000;
   left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));
@@ -60,7 +58,6 @@ html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,Blink
 .actions button:active{transform:scale(0.97)}
 .gpsbar{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin-top:6px}
 
-/* Dialog */
 dialog{
   border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);
   width:min(92vw,390px);padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28)
@@ -82,25 +79,28 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 .h{width:28px;height:28px;border-radius:50%;background:var(--hot);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.4)}
 .lbl{font-size:11px;font-weight:700;background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:5px;padding:1px 5px;box-shadow:0 1px 3px rgba(0,0,0,0.2)}
 
-.base-dim .leaflet-tile-pane .leaflet-layer:first-child{filter:brightness(0.55) saturate(0.55)}
+.base-dim .leaflet-tile-pane .leaflet-layer:first-child{filter:brightness(0.45) saturate(0.45)}
 .base-clean .leaflet-tile-pane .leaflet-layer:first-child{opacity:0!important}
+
+.wms-crisp img{
+  image-rendering:crisp-edges;
+  image-rendering:-webkit-optimize-contrast;
+}
 </style>
 </head>
 <body>
 
-<!-- Dark outer border around crisp white lines & numbers -->
 <svg width="0" height="0" style="position:absolute;pointer-events:none">
   <defs>
-    <filter id="cadDarkOuterWhite" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-      <!-- 1. Expand alpha outward to form the dark outer edge -->
-      <feMorphology id="fOuterDilate" operator="dilate" radius="1.4" in="SourceAlpha" result="outerAlpha"/>
-      <feFlood flood-color="#090d16" flood-opacity="1" result="darkFill"/>
+    <filter id="cadDarkOuterWhite" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feComponentTransfer in="SourceAlpha" result="sharpAlpha">
+        <feFuncA type="discrete" tableValues="0 1 1 1 1 1"/>
+      </feComponentTransfer>
+      <feMorphology id="fOuterDilate" operator="dilate" radius="1.6" in="sharpAlpha" result="outerAlpha"/>
+      <feFlood flood-color="#05080f" flood-opacity="1" result="darkFill"/>
       <feComposite in="darkFill" in2="outerAlpha" operator="in" result="darkBorder"/>
-
-      <!-- 2. Crisp white core on top -->
       <feFlood flood-color="#ffffff" flood-opacity="1" result="whiteFill"/>
-      <feComposite in="whiteFill" in2="SourceAlpha" operator="in" result="whiteCore"/>
-
+      <feComposite in="whiteFill" in2="sharpAlpha" operator="in" result="whiteCore"/>
       <feMerge>
         <feMergeNode in="darkBorder"/>
         <feMergeNode in="whiteCore"/>
@@ -149,7 +149,9 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
   <b>Layers & Line Style</b>
   <label>Base map
     <select id="base">
-      <option value="sat">Satellite (Esri)</option>
+      <option value="gsat">Google Satellite</option>
+      <option value="ghyb">Google Hybrid (Roads + Sat)</option>
+      <option value="sat">Esri World Imagery</option>
       <option value="osm">Street (OSM)</option>
     </select>
   </label>
@@ -158,17 +160,17 @@ dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
 
   <label>Dark outer border thickness
     <select id="wmsThick">
-      <option value="0.8">Thin dark edge</option>
-      <option value="1.4">Medium dark edge</option>
-      <option value="2.2">Thick dark edge</option>
+      <option value="1">Thin dark edge</option>
+      <option value="1.6">Medium dark edge</option>
+      <option value="2.4">Thick dark edge</option>
     </select>
   </label>
 
   <label>Readability mode
     <select id="viewMode">
-      <option value="sat">Normal Satellite</option>
       <option value="dim">Dimmed Satellite (Easy to read)</option>
       <option value="clean">Plain Light Map (Numbers only)</option>
+      <option value="sat">Normal Satellite</option>
     </select>
   </label>
 
@@ -225,6 +227,12 @@ L.control.zoom({position:'topright'}).addTo(map);
 map.on('zoomend',()=>{$('zoomLvl').textContent='z'+map.getZoom()});
 
 const bases={
+  gsat:L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',{
+    maxNativeZoom:19,maxZoom:19,subdomains:['mt0','mt1','mt2','mt3'],attribution:'Google'
+  }),
+  ghyb:L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',{
+    maxNativeZoom:19,maxZoom:19,subdomains:['mt0','mt1','mt2','mt3'],attribution:'Google'
+  }),
   sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
     maxNativeZoom:18,maxZoom:19,attribution:'Esri'
   }),
@@ -234,16 +242,16 @@ const bases={
 };
 
 let cfg=Object.assign({
-  base:'sat',
+  base:'gsat',
   url:'https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms',
   layer:'cadastral:KL_Cad',
   op:1,
   on:true,
   dx:0,
   dy:0,
-  thick:'1.4',
-  viewMode:'sat'
-},store.get('cfg_v7',{}));
+  thick:'1.6',
+  viewMode:'dim'
+},store.get('cfg_v9',{}));
 
 const ShiftWMS=L.TileLayer.WMS.extend({
   getTileUrl(c){
@@ -266,10 +274,11 @@ function applyClarity(){
   if(cfg.viewMode==='clean')mc.classList.add('base-clean');
   $('bView').classList.toggle('active-pill',cfg.viewMode!=='sat');
 
-  $('fOuterDilate').setAttribute('radius',String(cfg.thick??'1.4'));
+  $('fOuterDilate').setAttribute('radius',String(cfg.thick??'1.6'));
 
   if(wmsLayer&&wmsLayer.getContainer()){
     const el=wmsLayer.getContainer();
+    el.classList.add('wms-crisp');
     el.style.filter='url(#cadDarkOuterWhite)';
     el.style.willChange='filter';
   }
@@ -277,7 +286,7 @@ function applyClarity(){
 
 function applyCfg(){
   if(baseLayer)map.removeLayer(baseLayer);
-  baseLayer=bases[cfg.base].addTo(map);
+  baseLayer=(bases[cfg.base]||bases.gsat).addTo(map);
   baseLayer.bringToBack();
   if(wmsLayer){map.removeLayer(wmsLayer);wmsLayer=null}
   if(cfg.on&&cfg.url&&cfg.layer){
@@ -291,12 +300,12 @@ function applyCfg(){
     wmsLayer.on('tileload',applyClarity);
   }
   applyClarity();
-  store.set('cfg_v7',cfg);
+  store.set('cfg_v9',cfg);
 }
 applyCfg();
 
 $('bView').onclick=()=>{
-  const order=['sat','dim','clean'];
+  const order=['dim','clean','sat'];
   cfg.viewMode=order[(order.indexOf(cfg.viewMode)+1)%order.length];
   applyCfg();
 };
@@ -331,7 +340,7 @@ function setAlignState(on){
 }
 
 $('bApplyAlign').onclick=()=>{
-  store.set('cfg_v7',cfg);
+  store.set('cfg_v9',cfg);
   setAlignState(false);
 };
 
@@ -440,12 +449,12 @@ $('bCenter').onclick=()=>{if(me)map.setView(me,18)};
 $('bSet').onclick=()=>{
   $('wmsOn').checked=cfg.on;
   $('preset').value=cfg.layer==='cadastral:KL_Cad'||cfg.layer==='cadastral:Kerala_Cad_sisdp_P2'?cfg.layer:'';
-  $('base').value=cfg.base;
+  $('base').value=cfg.base||'gsat';
   $('wmsUrl').value=cfg.url;
   $('wmsLayer').value=cfg.layer;
   $('wmsOp').value=cfg.op;
-  $('wmsThick').value=String(cfg.thick??'1.4');
-  $('viewMode').value=cfg.viewMode||'sat';
+  $('wmsThick').value=String(cfg.thick??'1.6');
+  $('viewMode').value=cfg.viewMode||'dim';
   $('dSet').showModal();
 };
 $('setClose').onclick=()=>$('dSet').close();
@@ -466,7 +475,7 @@ mc.addEventListener('pointerup',e=>{
   const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(256*Math.pow(2,map.getZoom()));
   cfg.dx+=dx*mpp;cfg.dy-=dy*mpp;
   wmsLayer.getContainer().style.transform='';
-  store.set('cfg_v7',cfg);wmsLayer.redraw();render();
+  store.set('cfg_v9',cfg);wmsLayer.redraw();render();
 });
 
 $('setOk').onclick=()=>{
@@ -520,7 +529,7 @@ $('bPins').onclick=()=>{
   $('dPins').showModal();
 };
 $('pinsClose').onclick=()=>$('dPins').close();
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&','<':'<','>':'>','"':'"'}[c]));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 $('bExport').onclick=async()=>{
   const day=new Date().toISOString().slice(0,10);
