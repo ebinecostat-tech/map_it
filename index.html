@@ -2,36 +2,86 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Plot Survey</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
-:root{--ink:#14213d;--paper:#fbf8f1;--line:#d9d2c0;--hot:#d1380f;--ok:#1f7a4d}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0;font:15px/1.35 system-ui,sans-serif;color:var(--ink)}
-#map{position:absolute;inset:0}
-.bar{position:absolute;z-index:1000;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:6px}
-.bar button,.panel button,dialog button{font:inherit;font-weight:600;border:1px solid var(--ink);background:var(--paper);color:var(--ink);border-radius:8px;padding:10px 6px;flex:1}
-.bar button.on{background:var(--ink);color:var(--paper)}
-.panel{position:absolute;z-index:1000;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));background:var(--paper);border:1px solid var(--ink);border-radius:12px;padding:10px;max-height:46%;overflow:auto}
-.big{font-size:26px;font-weight:700;color:var(--hot)}
-.row{display:flex;gap:6px;margin-top:8px}
-.sides{margin:4px 0;color:#444;font-size:13px}
-.gps{font-size:12px;color:#555}
-dialog{border:1px solid var(--ink);border-radius:12px;background:var(--paper);color:var(--ink);width:min(92vw,420px)}
-dialog input,dialog select{width:100%;font:inherit;padding:8px;margin:4px 0 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
-dialog input[type=color]{height:38px;padding:2px}
-dialog input[type=checkbox]{width:auto;margin-right:6px}
+:root{
+  --ink:#0f172a;
+  --muted:#64748b;
+  --glass:rgba(255,255,255,0.88);
+  --line:rgba(15,23,42,0.14);
+  --hot:#e11d48;
+  --accent:#0f172a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;font:14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:#111}
+#map{position:absolute;inset:0;background:#1e293b}
+
+/* Minimalist floating top bar */
+.bar{
+  position:absolute;z-index:1000;
+  left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));
+  display:flex;gap:4px;padding:4px;
+  background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,0.14)
+}
+.bar button{
+  flex:1;border:0;background:transparent;color:var(--ink);
+  font:600 12px/1 inherit;padding:9px 4px;border-radius:10px;cursor:pointer
+}
+.bar button.on{background:var(--accent);color:#fff}
+
+/* Compact bottom dock */
+.dock{
+  position:absolute;z-index:1000;
+  left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:16px;padding:8px 10px;
+  box-shadow:0 6px 20px rgba(0,0,0,0.18)
+}
+.readout{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:22px}
+.big{font-size:18px;font-weight:700;color:var(--hot)}
+.sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sides{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.actions{display:flex;gap:5px;margin-top:7px}
+.actions button{
+  flex:1;border:1px solid var(--line);background:#fff;color:var(--ink);
+  font:600 12px/1 inherit;padding:8px 4px;border-radius:10px;cursor:pointer
+}
+.actions button:active{transform:scale(0.97);background:#f1f5f9}
+.gpsbar{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin-top:6px}
+
+/* Dialog */
+dialog{
+  border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);
+  width:min(92vw,390px);padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28)
+}
+dialog::backdrop{background:rgba(0,0,0,0.4)}
+dialog b{font-size:16px;display:block;margin-bottom:8px}
+dialog label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:8px}
+dialog input[type=text],dialog input[type=url],dialog input:not([type]),dialog select{
+  width:100%;font:14px/1.2 inherit;color:var(--ink);padding:8px 10px;margin-top:4px;
+  border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc
+}
+dialog input[type=color]{width:100%;height:38px;padding:2px;margin-top:4px;border:1px solid #cbd5e1;border-radius:10px;background:#fff}
+dialog input[type=checkbox]{width:auto;margin-right:6px;vertical-align:middle}
+.chk{display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--ink);margin-top:10px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.warn{position:absolute;z-index:2000;left:8px;right:8px;top:62px;background:#fff3cd;border:1px solid #b58900;border-radius:8px;padding:8px;font-size:13px}
-.h{width:30px;height:30px;border-radius:50%;background:var(--hot);border:3px solid #fff;box-shadow:0 0 0 1px var(--ink),0 2px 6px #0006}
-.lbl{font-size:12px;font-weight:700;background:var(--paper);border:1px solid var(--ink);border-radius:4px;padding:1px 4px}
-.wms-styled{filter:url(#cadFilter)}
+.drow{display:flex;gap:8px;margin-top:12px}
+.drow button{flex:1;font:600 13px/1 inherit;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:var(--ink)}
+.drow button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.warn{position:absolute;z-index:2000;left:10px;right:10px;top:64px;background:#fef3c7;border:1px solid #f59e0b;border-radius:12px;padding:8px 10px;font-size:12px}
+.h{width:28px;height:28px;border-radius:50%;background:var(--hot);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.4)}
+.lbl{font-size:11px;font-weight:700;background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:5px;padding:1px 5px;box-shadow:0 1px 3px rgba(0,0,0,0.2)}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute">
+
+<svg width="0" height="0" style="position:absolute;pointer-events:none">
   <defs>
     <filter id="cadFilter" color-interpolation-filters="sRGB">
       <feMorphology id="fDilate" operator="dilate" radius="0" in="SourceAlpha" result="thick"/>
@@ -46,71 +96,400 @@ dialog input[type=checkbox]{width:auto;margin-right:6px}
 
 <div class="bar">
   <button id="mPin" class="on">Pin</button>
-  <button id="mDist">Distance</button>
+  <button id="mDist">Dist</button>
   <button id="mArea">Area</button>
   <button id="mAlign">Align</button>
   <button id="bSet">Layers</button>
 </div>
 
-<div class="panel">
-  <div id="out"><span class="gps">Tap the map to place a pin.</span></div>
-  <div class="row">
-    <button id="bGps">+ My GPS point</button>
+<div class="dock">
+  <div id="out"><span class="sub">Tap map to drop a pin.</span></div>
+  <div class="actions">
+    <button id="bGps">+ GPS</button>
     <button id="bUndo">Undo</button>
     <button id="bClear">Clear</button>
-  </div>
-  <div class="row">
-    <button id="bPins">Saved pins (0)</button>
+    <button id="bPins">Pins (0)</button>
     <button id="bExport">Export</button>
-    <button id="bCenter">Find me</button>
+    <button id="bCenter">Me</button>
   </div>
-  <div class="gps" id="gps">Waiting for GPS…</div>
+  <div class="gpsbar">
+    <span id="gps">Locating…</span>
+    <span id="zoomLvl">z17</span>
+  </div>
 </div>
 
 <dialog id="dSet">
-  <b>Map layers</b>
+  <b>Layers & Line Style</b>
   <label>Base map
-    <select id="base"><option value="sat">Satellite (Esri)</option><option value="osm">Street (OpenStreetMap)</option></select>
+    <select id="base">
+      <option value="sat">Satellite (Esri)</option>
+      <option value="osm">Street (OSM)</option>
+    </select>
   </label>
-  <label><input type="checkbox" id="wmsOn">Show boundary lines</label>
+
+  <label class="chk"><input type="checkbox" id="wmsOn">Show cadastral boundary lines</label>
+
   <div class="grid2">
     <label>Line color
       <input id="wmsColor" type="color" value="#ffd60a">
     </label>
     <label>Line thickness
       <select id="wmsThick">
-        <option value="0">Thin (Original)</option>
-        <option value="0.6">Medium</option>
-        <option value="1.2">Thick</option>
-        <option value="2">Extra Thick</option>
+        <option value="0">1× Thin</option>
+        <option value="1">2× Medium</option>
+        <option value="2">3× Thick</option>
+        <option value="3">4× Bold</option>
       </select>
     </label>
   </div>
-  <label>Preset
-    <select id="preset"><option value="cadastral:KL_Cad">Kerala cadastral (KL_Cad)</option><option value="cadastral:Kerala_Cad_sisdp_P2">Kerala cadastral (alternate)</option><option value="">Custom</option></select>
+
+  <label>Line opacity
+    <input id="wmsOp" type="range" min="0.2" max="1" step="0.1" value="0.95">
   </label>
-  <label>Boundary WMS address (Bhuvan or other)
+
+  <label>Preset
+    <select id="preset">
+      <option value="cadastral:KL_Cad">Kerala cadastral (KL_Cad)</option>
+      <option value="cadastral:Kerala_Cad_sisdp_P2">Kerala cadastral (alt)</option>
+      <option value="">Custom</option>
+    </select>
+  </label>
+
+  <label>WMS URL
     <input id="wmsUrl" placeholder="https://…/wms">
   </label>
-  <label>WMS layer name
+  <label>WMS Layer
     <input id="wmsLayer" placeholder="layer name">
   </label>
-  <label>Boundary opacity
-    <input id="wmsOp" type="range" min="0.2" max="1" step="0.1" value="0.8">
-  </label>
-  <label>KML file (your own plot boundaries)
+  <label>KML boundary file
     <input id="kmlFile" type="file" accept=".kml">
   </label>
-  <div class="row"><button id="resetOff">Reset alignment</button></div>
-  <div class="row"><button id="setOk">Apply</button><button id="setClose">Close</button></div>
+
+  <div class="drow">
+    <button id="resetOff">Reset Shift</button>
+    <button id="setClose">Cancel</button>
+    <button id="setOk" class="pri">Apply</button>
+  </div>
 </dialog>
 
 <dialog id="dPins">
   <b>Saved pins</b>
-  <div id="pinList" class="sides"></div>
-  <div class="row"><button id="pinsClose">Close</button></div>
+  <div id="pinList" class="sides" style="white-space:normal;max-height:50vh;overflow:auto"></div>
+  <div class="drow"><button id="pinsClose" class="pri">Close</button></div>
 </dialog>
 
 <script>
 const $=id=>document.getElementById(id);
-if(typeof L==='undefined'){const w=$('warn');w.textContent='The map library did not load. Check your
+if(typeof L==='undefined'){
+  const w=$('warn');
+  w.textContent='Map failed to load. Open from an https link in Chrome.';
+  w.hidden=false;
+  throw new Error('Leaflet missing');
+}
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+
+// ---------- map (capped at zoom 19 so satellite tiles don't drop out) ----------
+const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:19}).setView([9.0173,76.5753],17);
+L.control.zoom({position:'topright'}).addTo(map);
+map.on('zoomend',()=>{$('zoomLvl').textContent='z'+map.getZoom()});
+
+const bases={
+  sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+    maxNativeZoom:18,maxZoom:19,attribution:'Esri'
+  }),
+  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    maxNativeZoom:19,maxZoom:19,attribution:'OSM'
+  })
+};
+
+let cfg=Object.assign({
+  base:'sat',
+  url:'https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms',
+  layer:'cadastral:KL_Cad',
+  op:0.95,
+  on:true,
+  dx:0,
+  dy:0,
+  color:'#ffd60a',
+  thick:'1'
+},store.get('cfg_v4',{}));
+
+const ShiftWMS=L.TileLayer.WMS.extend({
+  getTileUrl(c){
+    const u=L.TileLayer.WMS.prototype.getTileUrl.call(this,c);
+    const k=1/Math.cos(map.getCenter().lat*Math.PI/180);
+    return u.replace(/bbox=([^&]+)/i,(m,v)=>{
+      const b=v.split(',').map(Number);
+      const sx=-cfg.dx*k,sy=-cfg.dy*k;
+      return 'bbox='+[b[0]+sx,b[1]+sy,b[2]+sx,b[3]+sy].join(',');
+    });
+  }
+});
+
+let baseLayer=null,wmsLayer=null,kmlGroup=L.layerGroup().addTo(map);
+
+function applyLineStyle(){
+  $('fColor').setAttribute('flood-color',cfg.color||'#ffd60a');
+  $('fDilate').setAttribute('radius',String(cfg.thick??'1'));
+  if(wmsLayer&&wmsLayer.getContainer()){
+    const el=wmsLayer.getContainer();
+    el.style.filter='url(#cadFilter)';
+    el.style.willChange='filter';
+  }
+}
+
+function applyCfg(){
+  if(baseLayer)map.removeLayer(baseLayer);
+  baseLayer=bases[cfg.base].addTo(map);
+  baseLayer.bringToBack();
+  if(wmsLayer){map.removeLayer(wmsLayer);wmsLayer=null}
+  if(cfg.on&&cfg.url&&cfg.layer){
+    wmsLayer=new ShiftWMS(cfg.url,{
+      layers:cfg.layer,
+      format:'image/png',
+      transparent:true,
+      opacity:cfg.op,
+      maxZoom:19
+    }).addTo(map);
+    wmsLayer.on('tileload',applyLineStyle);
+    applyLineStyle();
+  }
+  store.set('cfg_v4',cfg);
+}
+applyCfg();
+
+// ---------- geometry ----------
+const R=6371008.8;
+const rad=d=>d*Math.PI/180;
+function dist(a,b){
+  const dLa=rad(b.lat-a.lat),dLo=rad(b.lng-a.lng);
+  const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function areaM2(p){
+  if(p.length<3)return 0;
+  const lat0=rad(p.reduce((s,x)=>s+x.lat,0)/p.length);
+  const xy=p.map(x=>[R*rad(x.lng)*Math.cos(lat0),R*rad(x.lat)]);
+  let s=0;
+  for(let i=0;i<xy.length;i++){const j=(i+1)%xy.length;s+=xy[i][0]*xy[j][1]-xy[j][0]*xy[i][1]}
+  return Math.abs(s)/2;
+}
+const fm=m=>m.toFixed(m<10?2:1)+' m';
+
+// ---------- measuring ----------
+let mode='pin',pts=[],drawn=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map),handles=L.layerGroup().addTo(map),aligning=false;
+let pins=store.get('pins',[]);
+
+function setMode(m){
+  mode=m;pts=[];redraw();
+  ['Pin','Dist','Area'].forEach(n=>$('m'+n).classList.toggle('on',('m'+n)===({pin:'mPin',dist:'mDist',area:'mArea'})[m]));
+  render();
+}
+function drawHandles(){
+  handles.clearLayers();
+  if(mode==='pin')return;
+  pts.forEach((p,i)=>{
+    const m=L.marker([p.lat,p.lng],{draggable:true,icon:L.divIcon({className:'',html:'<div class="h"></div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(handles);
+    m.on('drag',e=>{const ll=e.target.getLatLng();pts[i]={lat:ll.lat,lng:ll.lng};drawShape();render()});
+  });
+}
+function redraw(){drawHandles();drawShape()}
+function drawShape(){
+  drawn.clearLayers();
+  const ll=pts.map(p=>[p.lat,p.lng]);
+  if(mode==='area'&&pts.length>=3)L.polygon(ll,{color:'#e11d48',weight:3,fillOpacity:.15}).addTo(drawn);
+  else if(pts.length>1)L.polyline(ll,{color:'#e11d48',weight:3}).addTo(drawn);
+
+  const n=mode==='area'&&pts.length>2?pts.length:pts.length-1;
+  for(let i=0;i<n;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length];
+    L.marker([(a.lat+b.lat)/2,(a.lng+b.lng)/2],{interactive:false,icon:L.divIcon({className:'',html:'<span class="lbl">'+fm(dist(a,b))+'</span>',iconSize:[0,0]})}).addTo(drawn);
+  }
+}
+function render(){
+  const o=$('out');
+  if(aligning){
+    o.innerHTML='<div class="readout"><span class="big">Align</span><span class="sub">'+cfg.dx.toFixed(1)+'m E, '+cfg.dy.toFixed(1)+'m N</span></div><div class="sides">Drag map to shift lines; tap Align again to finish.</div>';
+    return;
+  }
+  if(mode==='pin'){o.innerHTML='<span class="sub">Tap map or “+ GPS” to save a pin.</span>';return}
+  if(!pts.length){o.innerHTML='<span class="sub">Tap corners or use “+ GPS”.</span>';return}
+  const closed=mode==='area'&&pts.length>2,n=closed?pts.length:pts.length-1;
+  let sides=[],tot=0;
+  for(let i=0;i<n;i++){const d=dist(pts[i],pts[(i+1)%pts.length]);tot+=d;sides.push(d)}
+  let h='';
+  if(mode==='dist'){
+    h='<div class="readout"><span class="big">'+fm(tot)+'</span><span class="sub">'+pts.length+' pts</span></div>';
+  }else{
+    const a=areaM2(pts);
+    h='<div class="readout"><span class="big">'+(a/40.4686).toFixed(2)+' cents</span><span class="sub">'+a.toFixed(1)+' m² · P '+fm(tot)+'</span></div>';
+  }
+  h+='<div class="sides">'+(sides.length?sides.map((d,i)=>'S'+(i+1)+':'+fm(d)).join(' · '):'Add next point')+'</div>';
+  o.innerHTML=h;
+}
+function addPoint(ll){
+  if(mode==='pin'){savePin(ll);return}
+  pts.push({lat:ll.lat,lng:ll.lng});redraw();render();
+}
+map.on('click',e=>{if(!aligning)addPoint(e.latlng)});
+
+// ---------- pins ----------
+function drawPins(){
+  pinLayer.clearLayers();
+  pins.forEach(p=>L.circleMarker([p.lat,p.lng],{radius:6,color:'#fff',weight:2,fillColor:'#0f172a',fillOpacity:1}).bindTooltip(p.label,{permanent:true,direction:'top',offset:[0,-6]}).addTo(pinLayer));
+  $('bPins').textContent='Pins ('+pins.length+')';
+}
+function savePin(ll){
+  const label=prompt('Pin label (survey no., corner):','');
+  if(label===null)return;
+  const notes=prompt('Notes (optional):','')||'';
+  pins.push({label:label||('Pin '+(pins.length+1)),notes,lat:ll.lat,lng:ll.lng,time:new Date().toISOString()});
+  store.set('pins',pins);drawPins();
+}
+drawPins();
+
+// ---------- GPS ----------
+let me=null,meDot=null,meRing=null,firstFix=true;
+map.on('locationfound',e=>{
+  me=e.latlng;
+  if(!meDot){
+    meDot=L.circleMarker(me,{radius:7,color:'#fff',weight:2.5,fillColor:'#2563eb',fillOpacity:1}).addTo(map);
+    meRing=L.circle(me,{radius:e.accuracy,color:'#2563eb',weight:1,fillOpacity:.08}).addTo(map);
+  }else{meDot.setLatLng(me);meRing.setLatLng(me).setRadius(e.accuracy)}
+  $('gps').textContent=me.lat.toFixed(5)+', '+me.lng.toFixed(5)+' (±'+Math.round(e.accuracy)+'m)';
+  if(firstFix){map.setView(me,18);firstFix=false}
+});
+map.on('locationerror',e=>{$('gps').textContent='GPS off (needs https + location)'});
+map.locate({watch:true,enableHighAccuracy:true});
+
+$('bGps').onclick=()=>{if(!me){alert('Waiting for GPS fix.');return}addPoint(me)};
+$('bCenter').onclick=()=>{if(me)map.setView(me,18)};
+$('bUndo').onclick=()=>{pts.pop();redraw();render()};
+$('bClear').onclick=()=>{pts=[];redraw();render()};
+$('mPin').onclick=()=>setMode('pin');
+$('mDist').onclick=()=>setMode('dist');
+$('mArea').onclick=()=>setMode('area');
+
+// ---------- settings ----------
+$('bSet').onclick=()=>{
+  $('wmsOn').checked=cfg.on;
+  $('preset').value=cfg.layer==='cadastral:KL_Cad'||cfg.layer==='cadastral:Kerala_Cad_sisdp_P2'?cfg.layer:'';
+  $('base').value=cfg.base;
+  $('wmsUrl').value=cfg.url;
+  $('wmsLayer').value=cfg.layer;
+  $('wmsOp').value=cfg.op;
+  $('wmsColor').value=cfg.color||'#ffd60a';
+  $('wmsThick').value=String(cfg.thick??'1');
+  $('dSet').showModal();
+};
+$('setClose').onclick=()=>$('dSet').close();
+$('preset').onchange=()=>{const v=$('preset').value;if(v){$('wmsUrl').value='https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms';$('wmsLayer').value=v}};
+$('resetOff').onclick=()=>{cfg.dx=0;cfg.dy=0;applyCfg();$('dSet').close();render()};
+
+// ---------- align boundary lines ----------
+const mc=map.getContainer();let adrag=null;
+$('mAlign').onclick=()=>{
+  if(!wmsLayer){alert('Enable boundary lines in Layers first.');return}
+  aligning=!aligning;
+  $('mAlign').classList.toggle('on',aligning);
+  if(aligning){map.dragging.disable();mc.style.touchAction='none'}
+  else{map.dragging.enable();mc.style.touchAction=''}
+  render();
+};
+mc.addEventListener('pointerdown',e=>{
+  if(!aligning||!wmsLayer||e.target.closest('.leaflet-control'))return;
+  adrag={x:e.clientX,y:e.clientY};mc.setPointerCapture(e.pointerId);
+});
+mc.addEventListener('pointermove',e=>{
+  if(!adrag)return;
+  wmsLayer.getContainer().style.transform='translate('+(e.clientX-adrag.x)+'px,'+(e.clientY-adrag.y)+'px)';
+});
+mc.addEventListener('pointerup',e=>{
+  if(!adrag)return;
+  const dx=e.clientX-adrag.x,dy=e.clientY-adrag.y;adrag=null;
+  const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(256*Math.pow(2,map.getZoom()));
+  cfg.dx+=dx*mpp;cfg.dy-=dy*mpp;
+  wmsLayer.getContainer().style.transform='';
+  store.set('cfg_v4',cfg);wmsLayer.redraw();render();
+});
+
+$('setOk').onclick=()=>{
+  cfg={
+    base:$('base').value,
+    url:$('wmsUrl').value.trim(),
+    layer:$('wmsLayer').value.trim(),
+    op:+$('wmsOp').value,
+    on:$('wmsOn').checked,
+    dx:cfg.dx,
+    dy:cfg.dy,
+    color:$('wmsColor').value,
+    thick:$('wmsThick').value
+  };
+  applyCfg();$('dSet').close();
+};
+
+$('kmlFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    kmlGroup.clearLayers();
+    const doc=new DOMParser().parseFromString(r.result,'text/xml');
+    const parse=t=>t.trim().split(/\s+/).map(s=>{const [lo,la]=s.split(',').map(Number);return [la,lo]}).filter(x=>!isNaN(x[0]));
+    let bounds=[];
+    doc.querySelectorAll('Placemark').forEach(pm=>{
+      const name=(pm.querySelector('name')||{}).textContent||'';
+      pm.querySelectorAll('Polygon').forEach(pg=>{
+        const c=pg.querySelector('outerBoundaryIs coordinates');if(!c)return;
+        const ll=parse(c.textContent);
+        L.polygon(ll,{color:cfg.color||'#ffd60a',weight:3,fillOpacity:.1}).bindTooltip(name,{permanent:!!name}).addTo(kmlGroup);bounds=bounds.concat(ll);
+      });
+      pm.querySelectorAll('LineString coordinates').forEach(c=>{const ll=parse(c.textContent);L.polyline(ll,{color:cfg.color||'#ffd60a',weight:3}).addTo(kmlGroup);bounds=bounds.concat(ll)});
+      pm.querySelectorAll('Point coordinates').forEach(c=>{const ll=parse(c.textContent);if(ll[0]){L.circleMarker(ll[0],{radius:5,color:cfg.color||'#ffd60a'}).bindTooltip(name).addTo(kmlGroup);bounds.push(ll[0])}});
+    });
+    if(bounds.length)map.fitBounds(bounds);
+    $('dSet').close();
+  };
+  r.readAsText(f);
+};
+
+if(location.protocol==='file:'){
+  const w=$('warn');
+  w.textContent='GPS requires an https link (not file://).';
+  w.hidden=false;
+}
+
+// ---------- pins list & export ----------
+$('bPins').onclick=()=>{
+  $('pinList').innerHTML=pins.length?pins.map((p,i)=>'<div style="padding:4px 0"><b>'+esc(p.label)+'</b> '+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+' <a href="#" data-i="'+i+'">del</a></div>').join(''):'No pins yet.';
+  $('pinList').querySelectorAll('a').forEach(a=>a.onclick=ev=>{ev.preventDefault();pins.splice(+a.dataset.i,1);store.set('pins',pins);drawPins();$('bPins').click()});
+  $('dPins').showModal();
+};
+$('pinsClose').onclick=()=>$('dPins').close();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&','<':'<','>':'>','"':'"'}[c]));
+
+$('bExport').onclick=async()=>{
+  const day=new Date().toISOString().slice(0,10);
+  const files=[];
+  if(pins.length){
+    const csv='label,notes,lat,lng,time\n'+pins.map(p=>[p.label,p.notes,p.lat,p.lng,p.time].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+    const kml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+pins.map(p=>'<Placemark><name>'+esc(p.label)+'</name><description>'+esc(p.notes)+'</description><Point><coordinates>'+p.lng+','+p.lat+',0</coordinates></Point></Placemark>').join('')+'</Document></kml>';
+    files.push(new File([csv],'pins-'+day+'.csv',{type:'text/csv'}),new File([kml],'pins-'+day+'.kml',{type:'application/vnd.google-earth.kml+xml'}));
+  }
+  if(mode==='area'&&pts.length>2){
+    const a=areaM2(pts);
+    const ring=pts.concat([pts[0]]).map(p=>p.lng+','+p.lat+',0').join(' ');
+    const kml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Plot '+a.toFixed(1)+' m2</name><Polygon><outerBoundaryIs><LinearRing><coordinates>'+ring+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
+    files.push(new File([kml],'plot-'+day+'.kml',{type:'application/vnd.google-earth.kml+xml'}));
+  }
+  if(!files.length){alert('Save a pin or measure an area first.');return}
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Plot survey '+day});return}
+  }catch(e){if(e.name==='AbortError')return}
+  files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()});
+};
+</script>
+</body>
+</html>
