@@ -187,6 +187,96 @@ select,button,input {font:inherit}
   margin:7px 2px 0;
 }
 
+/* SEARCH */
+.seg {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:4px;
+  margin-bottom:9px;
+  background:#eef2f7;
+  padding:3px;
+  border-radius:11px;
+}
+
+.seg button {
+  border:0;
+  background:transparent;
+  padding:8px 4px;
+  border-radius:9px;
+  font-weight:700;
+  font-size:12px;
+  cursor:pointer;
+  color:var(--muted);
+}
+
+.seg button.on {
+  background:#fff;
+  color:var(--ink);
+  box-shadow:0 1px 4px #0002;
+}
+
+.sinput {
+  width:100%;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:10px;
+  background:#f8fafc;
+  color:var(--ink);
+}
+
+.srow {display:flex;gap:6px}
+.srow .sinput {flex:1;min-width:0}
+.srow .panel-btn {min-height:40px}
+
+.cad-fixed {
+  font-size:12px;
+  font-weight:700;
+  padding:8px 10px;
+  background:#eef2f7;
+  border-radius:10px;
+  margin-bottom:4px;
+}
+
+#searchActions .field {margin:8px 0}
+
+#searchResults {
+  display:grid;
+  gap:6px;
+  margin-top:8px;
+  max-height:30vh;
+  overflow:auto;
+}
+
+.sres {
+  display:block;
+  width:100%;
+  text-align:left;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:#fff;
+  color:var(--ink);
+  padding:8px 10px;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+}
+
+.sres small {
+  display:block;
+  color:var(--muted);
+  font-weight:500;
+  margin-top:2px;
+}
+
+.search-dot {
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  background:#f59e0b;
+  border:3px solid #fff;
+  box-shadow:0 1px 8px #000a;
+}
+
 #miniStatus {
   position:absolute;
   z-index:1050;
@@ -288,6 +378,9 @@ select,button,input {font:inherit}
   transform:translate(-50%,-50%);
   box-shadow:0 2px 6px #0005;
 }
+
+.plot-popup {font-size:12px;line-height:1.5}
+.plot-popup b {font-size:13px}
 
 dialog {
   width:min(94vw,480px);
@@ -459,12 +552,63 @@ dialog h2 {
   </div>
 
   <div class="tool-grid">
+    <button class="panel-btn" data-tool="search" style="grid-column:1/-1">🔍 Search place · lat,long · cadastral</button>
     <button class="panel-btn active" data-tool="pan">✋ Pan / Navigate</button>
     <button class="panel-btn" data-tool="pin">📍 Pin</button>
     <button class="panel-btn" data-tool="distance">↔ Distance</button>
     <button class="panel-btn" data-tool="area">⬠ Area</button>
     <button class="panel-btn" data-tool="align">⇄ Alignment</button>
     <button class="panel-btn" id="center">◎ My Location</button>
+  </div>
+
+  <div class="panel-section" id="searchActions" hidden>
+    <div class="seg">
+      <button type="button" class="on" data-stab="place">Place</button>
+      <button type="button" data-stab="latlng">Lat, Long</button>
+      <button type="button" data-stab="cad">Cadastral</button>
+    </div>
+
+    <div id="stab-place">
+      <div class="srow">
+        <input class="sinput" id="placeQ" type="search" placeholder="e.g. St Thomas Church Choorakkode" autocomplete="off">
+        <button class="panel-btn primary" id="placeGo" type="button">Go</button>
+      </div>
+    </div>
+
+    <div id="stab-latlng" hidden>
+      <div class="srow">
+        <input class="sinput" id="llQ" type="text" placeholder="9.0173, 76.5753" autocomplete="off">
+        <button class="panel-btn primary" id="llGo" type="button">Go</button>
+      </div>
+    </div>
+
+    <div id="stab-cad" hidden>
+      <div class="cad-fixed">Kerala › Pathanamthitta › Adoor</div>
+
+      <div class="field">
+        <label>Village</label>
+        <select id="cadVillage">
+          <option value="kadampan">Kadampanad</option>
+          <option value="erath">Erathu</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Block</label>
+        <select id="cadBlock"></select>
+      </div>
+
+      <div class="field">
+        <label>Survey number (last number)</label>
+        <input id="cadSurvey" type="text" placeholder="e.g. 123 or 123/4" autocomplete="off">
+      </div>
+
+      <button class="panel-btn primary" id="cadGo" type="button" style="width:100%">Find plot</button>
+    </div>
+
+    <div class="panel-hint" id="searchStatus"></div>
+    <div id="searchResults"></div>
+    <button class="panel-btn" id="clearSearch" type="button" style="width:100%;margin-top:8px">Clear search result</button>
   </div>
 
   <div class="panel-section" id="pinActions" hidden>
@@ -568,6 +712,21 @@ dialog h2 {
   </div>
 
   <div class="field">
+    <label>Cadastral search · village field name (blank = auto-detect)</label>
+    <input id="fVillage" placeholder="auto">
+  </div>
+
+  <div class="field">
+    <label>Cadastral search · block field name (blank = auto-detect)</label>
+    <input id="fBlock" placeholder="auto">
+  </div>
+
+  <div class="field">
+    <label>Cadastral search · survey number field name (blank = auto-detect)</label>
+    <input id="fSurvey" placeholder="auto">
+  </div>
+
+  <div class="field">
     <label>Import KML boundary / pins</label>
     <input id="kmlImport" type="file" accept=".kml,application/vnd.google-earth.kml+xml">
   </div>
@@ -590,13 +749,14 @@ dialog h2 {
 
 <dialog id="helpDialog">
   <h2>Quick Guide</h2>
+  <p><b>Search:</b> Find a place by name, jump to lat,long, or locate a plot by village, block and survey number.</p>
   <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
   <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
   <p><b>Area:</b> Tap at least three corners and finish the area.</p>
   <p><b>GPS:</b> Allow location access over HTTPS.</p>
   <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
   <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Apply Alignment.</p>
-  <p><b>Export:</b> CSV, KML or GeoJSON.</p>
+  <p><b>Export:</b> CSV or KML.</p>
   <p><b>Note:</b> Measurements are approximate, not a substitute for an official land survey.</p>
   <div class="dlg-actions">
     <button class="primary" data-close="helpDialog">Got it</button>
@@ -627,7 +787,10 @@ const defaults = {
   edge:'darkHalo',
   baseBrightness:1,
   offsetX:0,
-  offsetY:0
+  offsetY:0,
+  fVillage:'',
+  fBlock:'',
+  fSurvey:''
 };
 
 function readStore(k,fallback) {
@@ -661,10 +824,12 @@ let alignmentStart=null;
 
 let baseLayer=null;
 let wmsLayer=null;
+let fieldCache=null;
 
 const measureLayer=L.layerGroup();
 const pinLayer=L.layerGroup();
 const importedLayer=L.layerGroup();
+const searchLayer=L.layerGroup();
 
 const map=L.map('map',{
   zoomControl:false,
@@ -677,6 +842,7 @@ L.control.zoom({position:'topright'}).addTo(map);
 measureLayer.addTo(map);
 pinLayer.addTo(map);
 importedLayer.addTo(map);
+searchLayer.addTo(map);
 
 const baseLayers={
   esri:L.tileLayer(
@@ -731,7 +897,6 @@ function save() {
   }
 }
 
-/* FIXED: proper HTML entities (the old version had a syntax error here) */
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({
     '&': '&amp;',
@@ -1029,12 +1194,14 @@ function setTool(v) {
 
   $('activeToolLabel').textContent={
     pan:'Pan / Navigate',
+    search:'Search',
     pin:'Pin',
     distance:'Distance',
     area:'Area',
     align:'Alignment'
   }[v]||v;
 
+  $('searchActions').hidden=v!=='search';
   $('pinActions').hidden=v!=='pin';
   $('measureActions').hidden=!(v==='distance'||v==='area');
   $('alignActions').hidden=v!=='align';
@@ -1274,7 +1441,10 @@ function render() {
   let metric='Pan / Navigate';
   let detail='Map movement only · no accidental pins';
 
-  if(tool==='pin') {
+  if(tool==='search') {
+    metric='Search';
+    detail='Search a place, lat,long or cadastral plot';
+  } else if(tool==='pin') {
     metric='Pins: '+pins.length;
     detail=pinPlacement
       ?'Tap map to add pins'
@@ -1384,6 +1554,534 @@ $('center').onclick=()=>{
   else toast('GPS location is not available yet');
 };
 
+/* ================= SEARCH ================= */
+
+const BLOCKS={
+  kadampan:['13','14','15'],
+  erath:['16','17']
+};
+
+const VILLAGE_NAMES={
+  kadampan:'Kadampanad',
+  erath:'Erathu'
+};
+
+/* Rough box around Adoor taluk, used to narrow cadastral queries */
+const TALUK_BBOX=[76.55,8.95,76.90,9.30];
+
+function searchStatus(msg) {
+  $('searchStatus').textContent=msg||'';
+}
+
+function clearResults() {
+  $('searchResults').innerHTML='';
+}
+
+function closePanel() {
+  $('toolPanel').classList.remove('open');
+}
+
+function fillBlocks() {
+  const list=BLOCKS[$('cadVillage').value]||[];
+  $('cadBlock').innerHTML=list
+    .map(b=>'<option value="'+b+'">Block '+b+'</option>')
+    .join('');
+}
+
+fillBlocks();
+$('cadVillage').onchange=fillBlocks;
+
+document.querySelectorAll('[data-stab]').forEach(b=>{
+  b.addEventListener('click',()=>{
+    const name=b.dataset.stab;
+    document.querySelectorAll('[data-stab]').forEach(x=>{
+      x.classList.toggle('on',x===b);
+    });
+    ['place','latlng','cad'].forEach(t=>{
+      $('stab-'+t).hidden=t!==name;
+    });
+    searchStatus('');
+    clearResults();
+  });
+});
+
+function goTo(latlng,label,zoom) {
+  searchLayer.clearLayers();
+
+  L.marker(latlng,{
+    icon:L.divIcon({
+      className:'',
+      html:'<div class="search-dot"></div>',
+      iconSize:[18,18],
+      iconAnchor:[9,9]
+    })
+  })
+  .bindTooltip(esc(label||'Result'),{
+    permanent:true,
+    direction:'top',
+    offset:[0,-10],
+    className:'pin-label'
+  })
+  .addTo(searchLayer);
+
+  map.setView(latlng,Math.min(zoom||18,20));
+  closePanel();
+}
+
+$('clearSearch').onclick=()=>{
+  searchLayer.clearLayers();
+  map.closePopup();
+  clearResults();
+  searchStatus('');
+};
+
+/* ---- 1. Place search (OpenStreetMap Nominatim) ---- */
+
+async function nominatim(q) {
+  const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in'+
+    '&viewbox=76.3,9.5,77.2,8.7&q='+encodeURIComponent(q);
+  const r=await fetch(url);
+  if(!r.ok)throw new Error('Search service error '+r.status);
+  return r.json();
+}
+
+async function placeSearch() {
+  const q=$('placeQ').value.trim();
+  clearResults();
+
+  if(!q) {
+    searchStatus('Type a place name first.');
+    return;
+  }
+
+  searchStatus('Searching…');
+
+  try {
+    let res=await nominatim(q);
+
+    if(!res.length&&!/kerala/i.test(q)) {
+      res=await nominatim(q+', Kerala');
+    }
+
+    if(!res.length) {
+      searchStatus('No match. Try another spelling, a nearby landmark or the village name.');
+      return;
+    }
+
+    if(res.length===1) {
+      const r=res[0];
+      searchStatus('');
+      goTo(L.latLng(+r.lat,+r.lon),r.name||q,18);
+      return;
+    }
+
+    searchStatus(res.length+' matches · tap one');
+
+    $('searchResults').innerHTML=res.map((r,i)=>
+      '<button type="button" class="sres" data-i="'+i+'">'+
+        esc(r.name||r.display_name.split(',')[0])+
+        '<small>'+esc(r.display_name)+'</small>'+
+      '</button>'
+    ).join('');
+
+    $('searchResults').querySelectorAll('[data-i]').forEach(b=>{
+      b.onclick=()=>{
+        const r=res[+b.dataset.i];
+        clearResults();
+        searchStatus('');
+        goTo(L.latLng(+r.lat,+r.lon),r.name||q,18);
+      };
+    });
+  } catch(err) {
+    searchStatus('Place search failed: '+err.message+'. Check your internet connection.');
+  }
+}
+
+$('placeGo').onclick=placeSearch;
+$('placeQ').addEventListener('keydown',e=>{
+  if(e.key==='Enter')placeSearch();
+});
+
+/* ---- 2. Lat, Long ---- */
+
+function parseLatLng(s) {
+  const nums=s.replace(/[°NnEe]/g,' ').match(/-?\d+(?:\.\d+)?/g);
+  if(!nums||nums.length<2)return null;
+
+  let a=+nums[0];
+  let b=+nums[1];
+
+  /* Accept long,lat typed the wrong way round */
+  if(Math.abs(a)>90||(a>60&&b<40)) {
+    const t=a;
+    a=b;
+    b=t;
+  }
+
+  if(Math.abs(a)>90||Math.abs(b)>180)return null;
+
+  return L.latLng(a,b);
+}
+
+function latLngSearch() {
+  clearResults();
+
+  const ll=parseLatLng($('llQ').value);
+
+  if(!ll) {
+    searchStatus('Enter like 9.0173, 76.5753 (latitude, longitude).');
+    return;
+  }
+
+  searchStatus('');
+  goTo(ll,ll.lat.toFixed(6)+', '+ll.lng.toFixed(6),19);
+}
+
+$('llGo').onclick=latLngSearch;
+$('llQ').addEventListener('keydown',e=>{
+  if(e.key==='Enter')latLngSearch();
+});
+
+/* ---- 3. Cadastral search (Bhuvan WFS) ---- */
+
+function wfsBase() {
+  return (config.wmsUrl||'').replace(/\/wms\/?(\?.*)?$/i,'/wfs');
+}
+
+function jsonpRequest(url) {
+  return new Promise((resolve,reject)=>{
+    const cb='__wfs'+Date.now()+Math.floor(Math.random()*1000);
+    const s=document.createElement('script');
+
+    const timer=setTimeout(()=>{
+      cleanup();
+      reject(new Error('NETWORK'));
+    },20000);
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[cb];
+      s.remove();
+    }
+
+    window[cb]=data=>{
+      cleanup();
+      resolve(data);
+    };
+
+    s.onerror=()=>{
+      cleanup();
+      reject(new Error('NETWORK'));
+    };
+
+    s.src=url+'&outputFormat='+encodeURIComponent('text/javascript')+
+      '&format_options='+encodeURIComponent('callback:'+cb);
+
+    document.head.appendChild(s);
+  });
+}
+
+async function wfsRequest(params) {
+  const q=new URLSearchParams({
+    service:'WFS',
+    version:'1.0.0',
+    request:'GetFeature',
+    typeName:config.wmsName,
+    srsName:'EPSG:4326',
+    ...params
+  });
+
+  const url=wfsBase()+'?'+q.toString();
+
+  try {
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),20000);
+    let r;
+
+    try {
+      r=await fetch(url+'&outputFormat='+encodeURIComponent('application/json'),{signal:ctrl.signal});
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const txt=await r.text();
+
+    try {
+      return JSON.parse(txt);
+    } catch {
+      const e=new Error('BADQUERY');
+      e.detail=txt.slice(0,200);
+      throw e;
+    }
+  } catch(err) {
+    if(err.message==='BADQUERY')throw err;
+    /* Network / CORS failure: try JSONP */
+    return jsonpRequest(url);
+  }
+}
+
+async function detectFields() {
+  if(fieldCache)return fieldCache;
+
+  const data=await wfsRequest({maxFeatures:'1'});
+  const f=data&&data.features&&data.features[0];
+
+  if(!f) {
+    throw new Error('The cadastral layer returned no features. Check the layer name in Layers settings.');
+  }
+
+  const keys=Object.keys(f.properties||{});
+
+  const pick=(override,patterns)=>{
+    if(override) {
+      const k=keys.find(x=>x.toLowerCase()===override.toLowerCase());
+      return k||override;
+    }
+    for(const rx of patterns) {
+      const k=keys.find(x=>rx.test(x));
+      if(k)return k;
+    }
+    return null;
+  };
+
+  fieldCache={
+    keys,
+    geom:f.geometry_name||'the_geom',
+    village:pick(config.fVillage,[/vill.*name/i,/^vill/i,/vill/i]),
+    block:pick(config.fBlock,[/^block/i,/blk/i,/block/i]),
+    survey:pick(config.fSurvey,[/survey/i,/sur.*n/i,/sy.*no/i,/^svy/i,/^plot/i,/parcel/i,/khasra/i])
+  };
+
+  return fieldCache;
+}
+
+function shiftCoord(c) {
+  const ll=L.latLng(c[1],c[0]);
+
+  if(!config.offsetX&&!config.offsetY)return ll;
+
+  /* Keep the highlight lined up with the (possibly shifted) cadastral overlay */
+  const pt=L.CRS.EPSG3857.project(ll);
+
+  return L.CRS.EPSG3857.unproject(
+    L.point(pt.x-config.offsetX,pt.y-config.offsetY)
+  );
+}
+
+function geomAreaM2(g) {
+  if(!g)return 0;
+
+  const polys=g.type==='Polygon'?[g.coordinates]
+    :g.type==='MultiPolygon'?g.coordinates
+    :[];
+
+  let a=0;
+
+  polys.forEach(p=>{
+    a+=areaM2(p[0].map(c=>({lat:c[1],lng:c[0]})));
+  });
+
+  return a;
+}
+
+function showPlot(feature,label) {
+  searchLayer.clearLayers();
+
+  const gj=L.geoJSON(feature,{
+    coordsToLatLng:shiftCoord,
+    style:{
+      color:'#facc15',
+      weight:4,
+      fillColor:'#facc15',
+      fillOpacity:.2
+    }
+  }).addTo(searchLayer);
+
+  const b=gj.getBounds();
+
+  if(b.isValid()) {
+    map.fitBounds(b,{maxZoom:20,padding:[50,50]});
+  }
+
+  const area=geomAreaM2(feature.geometry);
+  const props=feature.properties||{};
+
+  const rows=Object.keys(props)
+    .filter(k=>props[k]!==null&&props[k]!=='')
+    .slice(0,12)
+    .map(k=>esc(k)+': '+esc(props[k]))
+    .join('<br>');
+
+  const html='<div class="plot-popup"><b>'+esc(label)+'</b>'+
+    (area?'<br>Approx. area: '+(area/40.468564).toFixed(2)+' cents ('+area.toFixed(0)+' m²)':'')+
+    (rows?'<hr style="border:0;border-top:1px solid #dce3ec;margin:6px 0">'+rows:'')+
+    '</div>';
+
+  if(b.isValid()) {
+    L.popup({maxWidth:260})
+      .setLatLng(b.getCenter())
+      .setContent(html)
+      .openOn(map);
+  }
+
+  closePanel();
+}
+
+async function cadastralSearch() {
+  clearResults();
+
+  const tok=$('cadVillage').value;
+  const vName=VILLAGE_NAMES[tok];
+  const block=$('cadBlock').value;
+  const sq=$('cadSurvey').value.trim();
+
+  if(!sq) {
+    searchStatus('Enter the survey number.');
+    return;
+  }
+
+  if(!/^[0-9A-Za-z\/\-\s]{1,20}$/.test(sq)) {
+    searchStatus('Survey number can only contain letters, digits, / and -.');
+    return;
+  }
+
+  searchStatus('Looking up plot…');
+
+  try {
+    const F=await detectFields();
+
+    if(!F.survey) {
+      searchStatus('Could not find the survey-number field. Fields in this layer: '+
+        F.keys.join(', ')+'. Type the right one into Layers settings → survey number field.');
+      return;
+    }
+
+    const lc=sq.toLowerCase();
+
+    const surveyOk=p=>{
+      const v=String(p[F.survey]==null?'':p[F.survey]).trim().toLowerCase();
+      return v===lc||(!lc.includes('/')&&v.indexOf(lc+'/')===0);
+    };
+
+    const villageOk=p=>{
+      if(F.village) {
+        return String(p[F.village]==null?'':p[F.village]).toLowerCase().includes(tok);
+      }
+      return Object.values(p).some(v=>typeof v==='string'&&v.toLowerCase().includes(tok));
+    };
+
+    const blockOk=p=>{
+      if(!F.block)return true;
+      const m=String(p[F.block]==null?'':p[F.block]).match(/\d+/);
+      return !!m&&parseInt(m[0],10)===parseInt(block,10);
+    };
+
+    const exact="\u0027"+sq+"\u0027";
+    const sExact=F.survey+' = '+exact;
+    const sLike=lc.includes('/')?null:F.survey+" LIKE '"+sq+"/%'";
+
+    const surveyVariants=sLike?['('+sExact+' OR '+sLike+')',sExact]:[sExact];
+
+    const V=F.village?'strToLowerCase('+F.village+") LIKE '%"+tok+"%'":null;
+    const B='BBOX('+F.geom+','+TALUK_BBOX.join(',')+",'EPSG:4326')";
+
+    const extras=[];
+    if(V)extras.push([V,B],[V]);
+    extras.push([B]);
+
+    let strict=[];
+    let loose=[];
+
+    outer:
+    for(const sv of surveyVariants) {
+      for(const ex of extras) {
+        const cql=[sv].concat(ex).join(' AND ');
+
+        let data;
+
+        try {
+          data=await wfsRequest({maxFeatures:'100',CQL_FILTER:cql});
+        } catch(err) {
+          if(err.message==='BADQUERY')continue;
+          throw err;
+        }
+
+        const feats=(data&&data.features)||[];
+
+        const s=feats.filter(f=>surveyOk(f.properties||{})&&villageOk(f.properties||{})&&blockOk(f.properties||{}));
+        const l=feats.filter(f=>surveyOk(f.properties||{})&&blockOk(f.properties||{}));
+
+        if(s.length) {
+          strict=s;
+          break outer;
+        }
+
+        if(l.length&&!loose.length)loose=l;
+      }
+    }
+
+    let found=strict;
+    let note='';
+
+    if(!found.length&&loose.length) {
+      found=loose;
+      note=' (village name could not be verified from the layer data)';
+    }
+
+    if(!found.length) {
+      searchStatus('No plot found for survey '+sq+', Block '+block+', '+vName+
+        '. Check the numbers, or the layer may not cover this village. Fields used — village: '+
+        (F.village||'?')+', block: '+(F.block||'?')+', survey: '+F.survey+'.');
+      return;
+    }
+
+    const labelOf=f=>{
+      const p=f.properties||{};
+      return vName+' · Block '+block+' · Sy. '+(p[F.survey]!=null?p[F.survey]:sq);
+    };
+
+    if(found.length===1) {
+      searchStatus('Plot found'+note+'.');
+      showPlot(found[0],labelOf(found[0]));
+      return;
+    }
+
+    searchStatus(found.length+' parcels match'+note+' · tap one');
+
+    $('searchResults').innerHTML=found.map((f,i)=>{
+      const p=f.properties||{};
+      const area=geomAreaM2(f.geometry);
+      return '<button type="button" class="sres" data-i="'+i+'">'+
+        esc(labelOf(f))+
+        '<small>'+(area?(area/40.468564).toFixed(2)+' cents':'')+
+        (F.block&&p[F.block]!=null?' · Block '+esc(p[F.block]):'')+'</small>'+
+      '</button>';
+    }).join('');
+
+    $('searchResults').querySelectorAll('[data-i]').forEach(b=>{
+      b.onclick=()=>{
+        const f=found[+b.dataset.i];
+        clearResults();
+        searchStatus('');
+        showPlot(f,labelOf(f));
+      };
+    });
+  } catch(err) {
+    if(err.message==='NETWORK') {
+      searchStatus('Could not reach the Bhuvan feature service from the browser (blocked or offline). Place and lat,long search still work.');
+    } else {
+      searchStatus('Cadastral search failed: '+err.message);
+    }
+  }
+}
+
+$('cadGo').onclick=cadastralSearch;
+$('cadSurvey').addEventListener('keydown',e=>{
+  if(e.key==='Enter')cadastralSearch();
+});
+
+/* ================= GPS ================= */
+
 function startGPS() {
   if(gpsStarted)return;
   gpsStarted=true;
@@ -1481,6 +2179,10 @@ $('layers').onclick=()=>{
   $('brightnessValue').textContent=
     Math.round(config.baseBrightness*100)+'%';
 
+  $('fVillage').value=config.fVillage||'';
+  $('fBlock').value=config.fBlock||'';
+  $('fSurvey').value=config.fSurvey||'';
+
   $('settings').showModal();
 };
 
@@ -1503,8 +2205,13 @@ $('applySettings').onclick=()=>{
     wmsName:$('wmsName').value.trim(),
     opacity:+$('opacity').value,
     edge:$('edge').value,
-    baseBrightness:+$('brightness').value
+    baseBrightness:+$('brightness').value,
+    fVillage:$('fVillage').value.trim(),
+    fBlock:$('fBlock').value.trim(),
+    fSurvey:$('fSurvey').value.trim()
   };
+
+  fieldCache=null;
 
   applyBase();
   applyWms();
