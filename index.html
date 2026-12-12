@@ -90,6 +90,17 @@ select,button,input {font:inherit}
   font-size:19px;
 }
 
+#northBtn {
+  top:calc(60px + env(safe-area-inset-top));
+  right:10px;
+  width:43px;
+  height:43px;
+  border-radius:14px;
+  font-size:12px;
+  font-weight:850;
+  letter-spacing:.02em;
+}
+
 #pencil {
   right:14px;
   bottom:calc(18px + env(safe-area-inset-bottom));
@@ -360,7 +371,7 @@ select,button,input {font:inherit}
 }
 
 .leaflet-control-zoom {
-  margin-top:62px!important;
+  margin-top:110px!important;
 }
 
 .leaflet-control-attribution {
@@ -379,6 +390,39 @@ select,button,input {font:inherit}
 .pin-dot {
   width:17px;
   height:17px;
+  border-radius:50%;
+  background:#2563eb;
+  border:3px solid #fff;
+  box-shadow:0 1px 7px #0008;
+}
+
+.gps-wrap {
+  position:relative;
+  width:44px;
+  height:44px;
+  display:grid;
+  place-items:center;
+}
+
+.gps-arrow {
+  position:absolute;
+  width:0;
+  height:0;
+  top:1px;
+  left:50%;
+  transform:translateX(-50%);
+  transform-origin:50% 21px;
+  border-left:7px solid transparent;
+  border-right:7px solid transparent;
+  border-bottom:13px solid #1d4ed8;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));
+  pointer-events:none;
+}
+
+.gps-core {
+  position:relative;
+  width:16px;
+  height:16px;
   border-radius:50%;
   background:#2563eb;
   border:3px solid #fff;
@@ -541,6 +585,13 @@ dialog h2 {
     height:40px;
   }
 
+  #northBtn {
+    right:8px;
+    top:calc(54px + env(safe-area-inset-top));
+    width:40px;
+    height:40px;
+  }
+
   #pencil {
     right:12px;
     bottom:calc(15px + env(safe-area-inset-bottom));
@@ -582,6 +633,7 @@ dialog h2 {
 </div>
 
 <button class="fab" id="layers" aria-label="Map layers">▤</button>
+<button class="fab" id="northBtn" aria-label="Align map to north" title="Align to North">↑N</button>
 <button class="fab" id="pencil" aria-label="Survey tools">✎</button>
 
 <div id="toolPanel">
@@ -788,7 +840,8 @@ dialog h2 {
   <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
   <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
   <p><b>Area:</b> Tap at least three corners, then tap near the first green dot (or Finish Area) to close and view area.</p>
-  <p><b>GPS:</b> Allow location access over HTTPS.</p>
+  <p><b>GPS & Heading:</b> Allow location access over HTTPS. The blue arrow on your location dot shows facing direction.</p>
+  <p><b>North button:</b> Tap ↑N to align the map back to North.</p>
   <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
   <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Save.</p>
   <p><b>Export:</b> CSV or KML.</p>
@@ -850,6 +903,8 @@ let meMarker=null;
 let accuracyCircle=null;
 let gpsWatchId=null;
 let gpsStarted=false;
+let headingDeg=null;
+let compassStarted=false;
 
 let pinPlacement=false;
 let alignMode=false;
@@ -973,6 +1028,27 @@ function areaM2(arr) {
   }
   return Math.abs(sum)/2;
 }
+
+/* ================= NORTH ALIGNMENT BUTTON ================= */
+
+function alignToNorth() {
+  if(typeof map.setBearing==='function') {
+    map.setBearing(0);
+  }
+  const mapContainer=map.getContainer();
+  if(mapContainer&&mapContainer.style.transform) {
+    mapContainer.style.transform='';
+  }
+  if(me) {
+    map.setView(me,map.getZoom(),{animate:true});
+  } else {
+    map.setView(map.getCenter(),map.getZoom(),{animate:true});
+  }
+  map.invalidateSize();
+  toast('Aligned to North');
+}
+
+$('northBtn').onclick=alignToNorth;
 
 let tileErrors=0;
 let tileLoaded=false;
@@ -1644,8 +1720,11 @@ function updateMini() {
   const z='z'+map.getZoom();
 
   if(me) {
+    const dirTxt=typeof headingDeg==='number'&&!Number.isNaN(headingDeg)
+      ?' · '+Math.round(headingDeg)+'°'
+      :'';
     $('miniGps').textContent=
-      me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · '+z;
+      me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · '+z+dirTxt;
   }
 
   const anchor=pins.find(p=>p.id===liveAnchorId)||pins[pins.length-1];
@@ -2216,11 +2295,68 @@ $('cadSurvey').addEventListener('keydown',e=>{
   if(e.key==='Enter')cadastralSearch();
 });
 
-/* ================= GPS ================= */
+/* ================= GPS & HEADING ARROW ================= */
+
+function gpsIconHtml() {
+  const deg=typeof headingDeg==='number'&&!Number.isNaN(headingDeg)?headingDeg:0;
+  return '<div class="gps-wrap">'+
+    '<div class="gps-arrow" id="gpsArrow" style="transform:translateX(-50%) rotate('+deg+'deg);"></div>'+
+    '<div class="gps-core"></div>'+
+    '</div>';
+}
+
+function applyHeadingRotation(deg) {
+  if(typeof deg!=='number'||Number.isNaN(deg))return;
+  headingDeg=((deg%360)+360)%360;
+  const arrow=document.getElementById('gpsArrow');
+  if(arrow) {
+    arrow.style.transform='translateX(-50%) rotate('+headingDeg+'deg)';
+  }
+}
+
+function handleOrientationEvent(e) {
+  if(typeof e.webkitCompassHeading==='number'&&!Number.isNaN(e.webkitCompassHeading)) {
+    applyHeadingRotation(e.webkitCompassHeading);
+    return;
+  }
+  if(typeof e.alpha==='number'&&!Number.isNaN(e.alpha)) {
+    const screenAngle=(window.screen&&window.screen.orientation&&typeof window.screen.orientation.angle==='number')
+      ?window.screen.orientation.angle
+      :(typeof window.orientation==='number'?window.orientation:0);
+    const compass=((360-e.alpha)+screenAngle)%360;
+    applyHeadingRotation(compass);
+  }
+}
+
+function startCompass() {
+  if(compassStarted)return;
+  compassStarted=true;
+
+  const attach=()=>{
+    if('ondeviceorientationabsolute' in window) {
+      window.addEventListener('deviceorientationabsolute',handleOrientationEvent,true);
+    }
+    window.addEventListener('deviceorientation',handleOrientationEvent,true);
+  };
+
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function') {
+    document.addEventListener('click',function reqOnce(){
+      document.removeEventListener('click',reqOnce);
+      DeviceOrientationEvent.requestPermission()
+        .then(state=>{
+          if(state==='granted')attach();
+        })
+        .catch(()=>{});
+    },{once:true});
+  } else {
+    attach();
+  }
+}
 
 function startGPS() {
   if(gpsStarted)return;
   gpsStarted=true;
+  startCompass();
 
   if(!navigator.geolocation) {
     $('miniGps').textContent='GPS not supported by browser';
@@ -2236,15 +2372,22 @@ function startGPS() {
         position.coords.longitude
       );
 
+      if(typeof position.coords.heading==='number'&&!Number.isNaN(position.coords.heading)&&position.coords.heading>=0) {
+        applyHeadingRotation(position.coords.heading);
+      }
+
       const accuracy=position.coords.accuracy;
 
       if(!meMarker) {
-        meMarker=L.circleMarker(me,{
-          radius:8,
-          color:'#fff',
-          weight:3,
-          fillColor:'#2563eb',
-          fillOpacity:1
+        meMarker=L.marker(me,{
+          interactive:false,
+          zIndexOffset:900,
+          icon:L.divIcon({
+            className:'',
+            html:gpsIconHtml(),
+            iconSize:[44,44],
+            iconAnchor:[22,22]
+          })
         }).addTo(map);
 
         accuracyCircle=L.circle(me,{
@@ -2255,15 +2398,20 @@ function startGPS() {
         }).addTo(map);
       } else {
         meMarker.setLatLng(me);
+        applyHeadingRotation(headingDeg??0);
         accuracyCircle
           .setLatLng(me)
           .setRadius(accuracy);
       }
 
+      const dirTxt=typeof headingDeg==='number'&&!Number.isNaN(headingDeg)
+        ?' · '+Math.round(headingDeg)+'°'
+        :'';
+
       $('miniGps').textContent=
         me.lat.toFixed(6)+', '+
         me.lng.toFixed(6)+
-        ' · Accuracy ±'+Math.round(accuracy)+'m';
+        ' · Accuracy ±'+Math.round(accuracy)+'m'+dirTxt;
 
       if(!map._gotFirstFix) {
         map.setView(me,18);
