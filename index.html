@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#1a73e8">
+<meta name="theme-color" content="#e2e8f0">
 <title>mapIT</title>
 <link rel="manifest" href="manifest.json">
 
@@ -49,16 +49,19 @@ window.leafletReady = new Promise((resolve, reject) => {
 * {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 
 html,body {
-  height:100%;
-  width:100%;
+  position:fixed;
+  inset:0;
+  height:100dvh;
+  width:100vw;
   margin:0;
+  padding:0;
+  overflow:hidden;
+  background:#e2e8f0;
 }
 
 body {
   font:14px/1.35 Inter,system-ui,-apple-system,Segoe UI,sans-serif;
   color:var(--ink);
-  overflow:hidden;
-  background:#e2e8f0;
 }
 
 /* Oversized so rotating at any angle never reveals side gaps */
