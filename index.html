@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101827">
 <title>Plot Survey Pro</title>
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 
 <script>
 /* Load Leaflet with automatic CDN fallback */
@@ -19,7 +19,7 @@ window.leafletReady = new Promise((resolve, reject) => {
 
   function loadNext(index) {
     if (window.L) return resolve();
-    if (index >= sources.length) return reject(new Error("Leaflet could not load"));
+    if (index >= sources.length) return reject(new Error("Leaflet could not load from any CDN"));
 
     const script = document.createElement("script");
     script.src = sources[index];
@@ -604,7 +604,13 @@ dialog h2 {
 </dialog>
 
 <script>
-window.leafletReady.then(() => {
+window.leafletReady.catch(err => {
+  const s = document.getElementById('mapStatus');
+  s.textContent = 'Map library failed to load: ' + err.message + '. Check your internet or disable Brave Shields for this site.';
+  s.style.display = 'block';
+}).then(() => {
+
+if (!window.L) return;
 
 (() => {
 'use strict';
@@ -661,7 +667,7 @@ const pinLayer=L.layerGroup();
 const importedLayer=L.layerGroup();
 
 const map=L.map('map',{
-  zoomControl:true,
+  zoomControl:false,
   minZoom:5,
   maxZoom:20
 }).setView([9.0173,76.5753],17);
@@ -725,13 +731,14 @@ function save() {
   }
 }
 
+/* FIXED: proper HTML entities (the old version had a syntax error here) */
 function esc(s) {
-  return String(s).replace(/[&<>"']/g,c=>({
-    '&':'&',
-    '<':'<',
-    '>':'>',
-    '"':'"',
-    "'":'''
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
   }[c]));
 }
 
@@ -823,7 +830,8 @@ const ShiftWMS=L.TileLayer.WMS.extend({
     if(!config.offsetX&&!config.offsetY)return url;
 
     return url.replace(/bbox=([^&]+)/i,(match,value)=>{
-      const b=value.split(',').map(Number);
+      const decoded=decodeURIComponent(value);
+      const b=decoded.split(',').map(Number);
 
       if(b.length!==4)return match;
 
@@ -1162,8 +1170,6 @@ function drawPins() {
   render();
 }
 
-drawPins();
-
 function addPoint(ll) {
   points.push({
     lat:ll.lat,
@@ -1318,9 +1324,10 @@ function render() {
 function updateMini() {
   const z='z'+map.getZoom();
 
-  $('miniGps').textContent=me
-    ?me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · '+z
-    :'GPS: '+$('miniGps').textContent+' · '+z;
+  if(me) {
+    $('miniGps').textContent=
+      me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · '+z;
+  }
 
   const anchor=pins.find(p=>p.id===liveAnchorId)||pins[pins.length-1];
 
@@ -1331,6 +1338,8 @@ function updateMini() {
     $('liveDistance').textContent='';
   }
 }
+
+drawPins();
 
 $('undoPoint').onclick=undo;
 $('redoPoint').onclick=redo;
@@ -1427,7 +1436,10 @@ function startGPS() {
         map._gotFirstFix=true;
       }
 
-      updateMini();
+      const anchor=pins.find(p=>p.id===liveAnchorId)||pins[pins.length-1];
+      $('liveDistance').textContent=anchor
+        ?'From '+anchor.label+': '+fmtM(distance(anchor,me))
+        :'';
     },
     error=>{
       const messages={
