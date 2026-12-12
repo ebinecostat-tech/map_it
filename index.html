@@ -759,7 +759,7 @@ dialog h2 {
   <p><b>Search:</b> Find a place by name, jump to lat,long, or locate a plot by village, block and survey number.</p>
   <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
   <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
-  <p><b>Area:</b> Tap at least three corners, then tap near the first green dot (or Finish Area) to close and view area.</p>
+  <p><b>Area:</b> Tap at least three corners and finish the area.</p>
   <p><b>GPS:</b> Allow location access over HTTPS.</p>
   <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
   <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Apply Alignment.</p>
@@ -1023,6 +1023,7 @@ function applyWms(keepGhost) {
   const old=wmsLayer;
   wmsLayer=null;
 
+  /* Remove any leftover ghost overlays unless we are mid-drag handover */
   if(!keepGhost) {
     ghostLayers.forEach(g=>{
       if(map.hasLayer(g))map.removeLayer(g);
@@ -1059,6 +1060,7 @@ function applyWms(keepGhost) {
     layer.on('load',style);
     setTimeout(style,200);
 
+    /* Keep the old (already dragged) overlay on screen until the new one has loaded */
     if(old&&keepGhost) {
       ghostLayers.push(old);
 
@@ -1163,11 +1165,14 @@ mapEl.addEventListener('pointerup',e=>{
 
   if(!dx&&!dy)return;
 
+  /* map units (metres) per screen pixel at this zoom */
   const mpp=40075016.686/(256*Math.pow(2,map.getZoom()));
 
+  /* The overlay moves WITH your finger, so the data window moves the opposite way */
   config.offsetX-=dx*mpp;
   config.offsetY+=dy*mpp;
 
+  /* keep the dragged overlay visible until the new tiles are ready (no blink) */
   applyWms(true);
   render();
 });
@@ -1366,34 +1371,7 @@ function drawPins() {
   render();
 }
 
-/* ================= MEASUREMENT & SNAP-CLOSE ================= */
-
-function isNearFirst(ll) {
-  if(tool!=='area'||points.length<3)return false;
-  const p1=map.latLngToContainerPoint([points[0].lat,points[0].lng]);
-  const p2=map.latLngToContainerPoint(ll);
-  return p1.distanceTo(p2)<=28;
-}
-
-function closeAreaWithSnap() {
-  finished=true;
-  redoStack=[];
-  redraw();
-  render();
-  toast('Closed at first point · Area calculated');
-}
-
 function addPoint(ll) {
-  if(finished) {
-    toast('Area already closed. Tap Undo Point to reopen.');
-    return;
-  }
-
-  if(isNearFirst(ll)) {
-    closeAreaWithSnap();
-    return;
-  }
-
   points.push({
     lat:ll.lat,
     lng:ll.lng
@@ -1407,14 +1385,6 @@ function addPoint(ll) {
 }
 
 function undo() {
-  if(finished) {
-    finished=false;
-    redraw();
-    render();
-    toast('Area reopened');
-    return;
-  }
-
   if(points.length) {
     redoStack.push(points.pop());
     redraw();
@@ -1434,19 +1404,14 @@ function redraw() {
   measureLayer.clearLayers();
 
   points.forEach((p,i)=>{
-    const isSnapDot=tool==='area'&&i===0&&points.length>=3&&!finished;
-
     L.marker([p.lat,p.lng],{
       icon:L.divIcon({
         className:'',
-        html:'<div class="vertex" style="'+(isSnapDot?'background:#16a34a;transform:scale(1.25);':'')+'"></div>',
+        html:'<div class="vertex"></div>',
         iconSize:[18,18],
         iconAnchor:[9,9]
       }),
       draggable:true
-    })
-    .on('click',()=>{
-      if(isSnapDot)closeAreaWithSnap();
     })
     .on('drag',e=>{
       const q=e.target.getLatLng();
@@ -1520,7 +1485,7 @@ function render() {
       :'Choose GPS Pin or Add Pin on Map';
   } else if(tool==='distance'||tool==='area') {
     if(!points.length) {
-      metric=tool==='distance'?'0.00 m (0)':'Tap 3+ corners';
+      metric=tool==='distance'?'0.00 m (0)':'0.00 cents';
       detail='Tap map or Add GPS Point';
     } else {
       let total=0;
@@ -1539,11 +1504,6 @@ function render() {
       if(tool==='distance') {
         metric=fmtM(total);
         detail=points.length+' points · '+sides.join(' · ');
-      } else if(!finished||points.length<3) {
-        metric=points.length<3
-          ?'Add '+(3-points.length)+' more pt'
-          :'Tap 1st dot to close';
-        detail=points.length+' pts · '+sides.join(' · ');
       } else {
         const a=areaM2(points);
         metric=(a/40.468564).toFixed(2)+' cents';
@@ -1601,7 +1561,10 @@ $('clearMeasure').onclick=()=>{
 
 $('finishMeasure').onclick=()=>{
   if(tool==='area'&&points.length>=3) {
-    closeAreaWithSnap();
+    finished=true;
+    redraw();
+    render();
+    toast('Area closed');
   } else {
     toast('Area needs at least three points');
   }
@@ -1637,6 +1600,7 @@ const VILLAGE_NAMES={
   erath:'Erathu'
 };
 
+/* Rough box around Adoor taluk, used to narrow cadastral queries */
 const TALUK_BBOX=[76.55,8.95,76.90,9.30];
 
 function searchStatus(msg) {
@@ -1705,6 +1669,8 @@ $('clearSearch').onclick=()=>{
   searchStatus('');
 };
 
+/* ---- 1. Place search (OpenStreetMap Nominatim) ---- */
+
 async function nominatim(q) {
   const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in'+
     '&viewbox=76.3,9.5,77.2,8.7&q='+encodeURIComponent(q);
@@ -1770,6 +1736,8 @@ $('placeQ').addEventListener('keydown',e=>{
   if(e.key==='Enter')placeSearch();
 });
 
+/* ---- 2. Lat, Long ---- */
+
 function parseLatLng(s) {
   const nums=s.replace(/[°NnEe]/g,' ').match(/-?\d+(?:\.\d+)?/g);
   if(!nums||nums.length<2)return null;
@@ -1777,6 +1745,7 @@ function parseLatLng(s) {
   let a=+nums[0];
   let b=+nums[1];
 
+  /* Accept long,lat typed the wrong way round */
   if(Math.abs(a)>90||(a>60&&b<40)) {
     const t=a;
     a=b;
@@ -1806,6 +1775,8 @@ $('llGo').onclick=latLngSearch;
 $('llQ').addEventListener('keydown',e=>{
   if(e.key==='Enter')latLngSearch();
 });
+
+/* ---- 3. Cadastral search (Bhuvan WFS) ---- */
 
 function wfsBase() {
   return (config.wmsUrl||'').replace(/\/wms\/?(\?.*)?$/i,'/wfs');
@@ -1878,6 +1849,7 @@ async function wfsRequest(params) {
     }
   } catch(err) {
     if(err.message==='BADQUERY')throw err;
+    /* Network / CORS failure: try JSONP */
     return jsonpRequest(url);
   }
 }
@@ -1922,6 +1894,7 @@ function shiftCoord(c) {
 
   if(!config.offsetX&&!config.offsetY)return ll;
 
+  /* Keep the highlight lined up with the (possibly shifted) cadastral overlay */
   const pt=L.CRS.EPSG3857.project(ll);
 
   return L.CRS.EPSG3857.unproject(
@@ -2294,12 +2267,16 @@ $('resetOffset').onclick=()=>{
   toast('Boundary alignment reset');
 };
 
+/* DIALOG CLOSE HANDLERS */
+
 document.querySelectorAll('[data-close]').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const dlg=$(btn.dataset.close);
     if(dlg&&typeof dlg.close==='function')dlg.close();
   });
 });
+
+/* PINS MANAGER */
 
 function renderPinList() {
   const list=$('pinList');
@@ -2338,6 +2315,8 @@ $('pinManager').onclick=()=>{
 };
 
 $('help').onclick=()=>$('helpDialog').showModal();
+
+/* KML IMPORT */
 
 $('kmlImport').onchange=e=>{
   const file=e.target.files&&e.target.files[0];
@@ -2389,6 +2368,8 @@ $('kmlImport').onchange=e=>{
   reader.readAsText(file);
   e.target.value='';
 };
+
+/* EXPORT DATA */
 
 async function shareOrDownload(files,title) {
   if(!files.length){
