@@ -2,9 +2,9 @@
   "name": "mapIT",
   "short_name": "mapIT",
   "start_url": "/map_it/",
-  "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1a73e8",
+  "display": "fullscreen",
+  "background_color": "#e2e8f0",
+  "theme_color": "#e2e8f0",
   "icons": [
     {
       "src": "icon-192.png",
