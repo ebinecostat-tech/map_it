@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,71 +6,450 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101827">
 <title>Plot Survey Pro</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<script>
+/* Load Leaflet with automatic CDN fallback */
+window.leafletReady = new Promise((resolve, reject) => {
+  const sources = [
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js",
+    "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+    "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+  ];
+
+  function loadNext(index) {
+    if (window.L) return resolve();
+    if (index >= sources.length) return reject(new Error("Leaflet could not load"));
+
+    const script = document.createElement("script");
+    script.src = sources[index];
+    script.onload = () => window.L ? resolve() : loadNext(index + 1);
+    script.onerror = () => loadNext(index + 1);
+    document.head.appendChild(script);
+  }
+
+  loadNext(0);
+});
+</script>
+
 <style>
-:root{--ink:#172033;--muted:#64748b;--panel:rgba(255,255,255,.96);--line:#dce3ec;--accent:#2563eb;--danger:#dc2626;--shadow:0 8px 28px #0f172a30}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body,#map{height:100%;width:100%;margin:0}
-body{font:14px/1.35 Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);overflow:hidden;background:#e2e8f0}
-#map{position:absolute;inset:0}
-select,button,input{font:inherit}
-.fab{position:absolute;z-index:1100;border:1px solid #ffffffcc;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);backdrop-filter:blur(14px);cursor:pointer;display:grid;place-items:center}
-#layers{top:calc(10px + env(safe-area-inset-top));right:10px;width:43px;height:43px;border-radius:14px;font-size:19px}
-#pencil{right:14px;bottom:calc(18px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;background:#172033;color:#fff;border:2px solid #fff;font-size:23px}
-#toolPanel{position:absolute;z-index:1090;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));width:min(310px,calc(100vw - 24px));max-height:min(70vh,590px);overflow:auto;padding:12px;border:1px solid #fff;border-radius:18px;background:var(--panel);box-shadow:var(--shadow);backdrop-filter:blur(16px);display:none}
-#toolPanel.open{display:block}
-.panel-title{display:flex;justify-content:space-between;align-items:center;font-weight:800;margin:0 0 9px}
-.panel-title small{font-weight:500;color:var(--muted)}
-.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.panel-btn{min-height:43px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);padding:8px 9px;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
-.panel-btn.active{background:#172033;color:#fff;border-color:#172033}
-.panel-btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.panel-btn.danger{color:#b91c1c;background:#fff7f7;border-color:#fecaca}
-.panel-section{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
-.panel-section[hidden]{display:none!important}
-.panel-hint{font-size:11px;color:var(--muted);line-height:1.4;margin:7px 2px 0}
-#miniStatus{position:absolute;z-index:1050;left:10px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:min(68vw,340px);padding:8px 11px;border:1px solid #ffffffd9;border-radius:12px;background:var(--panel);box-shadow:var(--shadow);backdrop-filter:blur(12px);font-size:11px;color:var(--ink);pointer-events:none}
-#miniMetric{font-size:13px;font-weight:850;color:var(--accent)}
-#miniGps{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.leaflet-control-zoom{margin-top:62px!important}
-.leaflet-control-attribution{font-size:10px!important}
-.leaflet-tooltip.pin-label{background:#fff;border:1px solid #172033;color:#172033;border-radius:5px;font-weight:750;box-shadow:0 2px 6px #0002}
-.pin-dot{width:17px;height:17px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 1px 7px #0008}
-.vertex{width:18px;height:18px;border-radius:50%;background:#ef4444;border:3px solid white;box-shadow:0 1px 6px #0008}
-.measure-label{background:#172033;color:#fff;border:0;border-radius:6px;padding:3px 6px;font-size:11px;font-weight:750}
-dialog{width:min(94vw,480px);max-height:86vh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:18px;background:#fff;color:var(--ink);box-shadow:0 20px 70px #0005}
-dialog::backdrop{background:#0f172a80;backdrop-filter:blur(3px)}
-dialog h2{font-size:18px;margin:0 0 14px}
-.field{display:grid;gap:5px;margin:11px 0}
-.field label{font-size:12px;font-weight:700;color:var(--muted)}
-.field input,.field select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:#f8fafc;color:var(--ink)}
-.check{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px}
-.dlg-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
-.dlg-actions button{border:1px solid var(--line);border-radius:10px;padding:9px 13px;background:#fff;font-weight:700;cursor:pointer}
-.dlg-actions .primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.pinlist{display:grid;gap:8px;max-height:52vh;overflow:auto}
-.pinrow{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:11px;padding:10px}
-.pinrow small{display:block;color:var(--muted);margin-top:3px}
-.pinrow button{border:0;background:#fee2e2;color:#991b1b;border-radius:8px;padding:7px 9px;font-weight:700}
-.toast{position:absolute;z-index:2000;top:calc(62px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#172033;color:white;padding:9px 14px;border-radius:10px;box-shadow:var(--shadow);font-size:12px;max-width:90vw;display:none}
-@media(max-width:600px){
-#layers{right:8px;top:calc(8px + env(safe-area-inset-top));width:40px;height:40px}
-#pencil{right:12px;bottom:calc(15px + env(safe-area-inset-bottom));width:51px;height:51px}
-#toolPanel{right:9px;bottom:calc(76px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 18px));padding:10px}
-#miniStatus{left:8px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:62vw}
+:root {
+  --ink:#172033;
+  --muted:#64748b;
+  --panel:rgba(255,255,255,.96);
+  --line:#dce3ec;
+  --accent:#2563eb;
+  --danger:#dc2626;
+  --shadow:0 8px 28px #0f172a30;
+}
+
+* {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+
+html,body,#map {
+  height:100%;
+  width:100%;
+  margin:0;
+}
+
+body {
+  font:14px/1.35 Inter,system-ui,-apple-system,Segoe UI,sans-serif;
+  color:var(--ink);
+  overflow:hidden;
+  background:#e2e8f0;
+}
+
+#map {
+  position:absolute;
+  inset:0;
+  background:#e2e8f0;
+}
+
+select,button,input {font:inherit}
+
+.fab {
+  position:absolute;
+  z-index:1100;
+  border:1px solid #ffffffcc;
+  background:var(--panel);
+  color:var(--ink);
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(14px);
+  cursor:pointer;
+  display:grid;
+  place-items:center;
+}
+
+#layers {
+  top:calc(10px + env(safe-area-inset-top));
+  right:10px;
+  width:43px;
+  height:43px;
+  border-radius:14px;
+  font-size:19px;
+}
+
+#pencil {
+  right:14px;
+  bottom:calc(18px + env(safe-area-inset-bottom));
+  width:54px;
+  height:54px;
+  border-radius:50%;
+  background:#172033;
+  color:#fff;
+  border:2px solid #fff;
+  font-size:23px;
+}
+
+#toolPanel {
+  position:absolute;
+  z-index:1090;
+  right:12px;
+  bottom:calc(82px + env(safe-area-inset-bottom));
+  width:min(310px,calc(100vw - 24px));
+  max-height:min(70vh,590px);
+  overflow:auto;
+  padding:12px;
+  border:1px solid #fff;
+  border-radius:18px;
+  background:var(--panel);
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(16px);
+  display:none;
+}
+
+#toolPanel.open {display:block}
+
+.panel-title {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-weight:800;
+  margin:0 0 9px;
+}
+
+.panel-title small {
+  font-weight:500;
+  color:var(--muted);
+}
+
+.tool-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+}
+
+.panel-btn {
+  min-height:43px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:#fff;
+  color:var(--ink);
+  padding:8px 9px;
+  font-weight:700;
+  font-size:12px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  cursor:pointer;
+}
+
+.panel-btn.active {
+  background:#172033;
+  color:#fff;
+  border-color:#172033;
+}
+
+.panel-btn.primary {
+  background:var(--accent);
+  color:#fff;
+  border-color:var(--accent);
+}
+
+.panel-btn.danger {
+  color:#b91c1c;
+  background:#fff7f7;
+  border-color:#fecaca;
+}
+
+.panel-section {
+  border-top:1px solid var(--line);
+  margin-top:10px;
+  padding-top:10px;
+}
+
+.panel-section[hidden] {display:none!important}
+
+.panel-hint {
+  font-size:11px;
+  color:var(--muted);
+  line-height:1.4;
+  margin:7px 2px 0;
+}
+
+#miniStatus {
+  position:absolute;
+  z-index:1050;
+  left:10px;
+  bottom:calc(14px + env(safe-area-inset-bottom));
+  max-width:min(72vw,360px);
+  padding:8px 11px;
+  border:1px solid #ffffffd9;
+  border-radius:12px;
+  background:var(--panel);
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(12px);
+  font-size:11px;
+  color:var(--ink);
+  pointer-events:none;
+}
+
+#miniMetric {
+  font-size:13px;
+  font-weight:850;
+  color:var(--accent);
+}
+
+#miniGps {
+  color:var(--muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+#liveDistance {
+  color:#15803d;
+  font-weight:800;
+  margin-top:3px;
+}
+
+#mapStatus {
+  position:absolute;
+  z-index:1040;
+  left:50%;
+  top:calc(60px + env(safe-area-inset-top));
+  transform:translateX(-50%);
+  max-width:90vw;
+  padding:8px 12px;
+  border-radius:10px;
+  background:#172033eF;
+  color:white;
+  font-size:12px;
+  text-align:center;
+  pointer-events:none;
+  display:none;
+}
+
+.leaflet-control-zoom {
+  margin-top:62px!important;
+}
+
+.leaflet-control-attribution {
+  font-size:10px!important;
+}
+
+.leaflet-tooltip.pin-label {
+  background:#fff;
+  border:1px solid #172033;
+  color:#172033;
+  border-radius:5px;
+  font-weight:750;
+  box-shadow:0 2px 6px #0002;
+}
+
+.pin-dot {
+  width:17px;
+  height:17px;
+  border-radius:50%;
+  background:#2563eb;
+  border:3px solid #fff;
+  box-shadow:0 1px 7px #0008;
+}
+
+.vertex {
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  background:#ef4444;
+  border:3px solid white;
+  box-shadow:0 1px 6px #0008;
+}
+
+.measure-label {
+  background:#172033;
+  color:#fff;
+  border:0;
+  border-radius:6px;
+  padding:3px 6px;
+  font-size:11px;
+  font-weight:750;
+}
+
+dialog {
+  width:min(94vw,480px);
+  max-height:86vh;
+  overflow:auto;
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:18px;
+  background:#fff;
+  color:var(--ink);
+  box-shadow:0 20px 70px #0005;
+}
+
+dialog::backdrop {
+  background:#0f172a80;
+  backdrop-filter:blur(3px);
+}
+
+dialog h2 {
+  font-size:18px;
+  margin:0 0 14px;
+}
+
+.field {
+  display:grid;
+  gap:5px;
+  margin:11px 0;
+}
+
+.field label {
+  font-size:12px;
+  font-weight:700;
+  color:var(--muted);
+}
+
+.field input,.field select {
+  width:100%;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:10px;
+  background:#f8fafc;
+  color:var(--ink);
+}
+
+.check {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:12px 0;
+  font-size:13px;
+}
+
+.dlg-actions {
+  display:flex;
+  gap:8px;
+  justify-content:flex-end;
+  margin-top:16px;
+  flex-wrap:wrap;
+}
+
+.dlg-actions button {
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:9px 13px;
+  background:#fff;
+  font-weight:700;
+  cursor:pointer;
+}
+
+.dlg-actions .primary {
+  background:var(--accent);
+  color:#fff;
+  border-color:var(--accent);
+}
+
+.pinlist {
+  display:grid;
+  gap:8px;
+  max-height:52vh;
+  overflow:auto;
+}
+
+.pinrow {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  padding:10px;
+}
+
+.pinrow small {
+  display:block;
+  color:var(--muted);
+  margin-top:3px;
+}
+
+.pinrow button {
+  border:0;
+  background:#fee2e2;
+  color:#991b1b;
+  border-radius:8px;
+  padding:7px 9px;
+  font-weight:700;
+}
+
+.toast {
+  position:absolute;
+  z-index:2000;
+  top:calc(62px + env(safe-area-inset-top));
+  left:50%;
+  transform:translateX(-50%);
+  background:#172033;
+  color:white;
+  padding:9px 14px;
+  border-radius:10px;
+  box-shadow:var(--shadow);
+  font-size:12px;
+  max-width:90vw;
+  display:none;
+}
+
+@media(max-width:600px) {
+  #layers {
+    right:8px;
+    top:calc(8px + env(safe-area-inset-top));
+    width:40px;
+    height:40px;
+  }
+
+  #pencil {
+    right:12px;
+    bottom:calc(15px + env(safe-area-inset-bottom));
+    width:51px;
+    height:51px;
+  }
+
+  #toolPanel {
+    right:9px;
+    bottom:calc(76px + env(safe-area-inset-bottom));
+    width:min(300px,calc(100vw - 18px));
+    padding:10px;
+  }
+
+  #miniStatus {
+    left:8px;
+    bottom:calc(12px + env(safe-area-inset-bottom));
+    max-width:72vw;
+  }
 }
 </style>
 </head>
+
 <body>
 
 <div id="map"></div>
 <div class="toast" id="toast"></div>
+<div id="mapStatus">Loading map...</div>
 
-<button class="fab" id="layers" aria-label="Map layers" title="Layers">▤</button>
-<button class="fab" id="pencil" aria-label="Open survey tools" title="Survey tools">✎</button>
+<button class="fab" id="layers" aria-label="Map layers">▤</button>
+<button class="fab" id="pencil" aria-label="Survey tools">✎</button>
 
-<div id="toolPanel" aria-label="Survey tools panel">
+<div id="toolPanel">
+
   <div class="panel-title">
     <span>Survey tools</span>
     <small id="activeToolLabel">Pan / Navigate</small>
@@ -92,7 +472,9 @@ dialog h2{font-size:18px;margin:0 0 14px}
       <button class="panel-btn danger" id="clearPins">⌫ Clear All Pins</button>
       <button class="panel-btn" id="pinManager">☷ Pins (0)</button>
     </div>
-    <p class="panel-hint" id="pinHint">Choose GPS Pin or Add Pin on Map. Map taps do not create pins unless Add Pin on Map is active.</p>
+    <p class="panel-hint" id="pinHint">
+      Map taps do not create pins unless Add Pin on Map is activated.
+    </p>
   </div>
 
   <div class="panel-section" id="measureActions" hidden>
@@ -104,7 +486,9 @@ dialog h2{font-size:18px;margin:0 0 14px}
       <button class="panel-btn danger" id="clearMeasure">⌫ Clear Measurement</button>
       <button class="panel-btn" id="exportMeasure">⇩ Export</button>
     </div>
-    <div class="panel-hint" id="measureReadout">Tap map to add measurement points.</div>
+    <div class="panel-hint" id="measureReadout">
+      Tap map to add measurement points.
+    </div>
   </div>
 
   <div class="panel-section" id="alignActions" hidden>
@@ -113,7 +497,10 @@ dialog h2{font-size:18px;margin:0 0 14px}
       <button class="panel-btn" id="cancelAlign">Cancel</button>
       <button class="panel-btn" id="resetAlign">Reset Offset</button>
     </div>
-    <p class="panel-hint">Drag the map to shift the cadastral boundary overlay. Satellite imagery stays fixed. Tap Apply Alignment to save.</p>
+    <p class="panel-hint">
+      Drag the map to shift cadastral boundaries.
+      Satellite imagery remains fixed.
+    </p>
   </div>
 
   <div class="panel-section">
@@ -122,47 +509,66 @@ dialog h2{font-size:18px;margin:0 0 14px}
       <button class="panel-btn" id="help">? Help</button>
     </div>
   </div>
+
 </div>
 
 <div id="miniStatus">
   <div id="miniMetric">Pan / Navigate</div>
-  <div id="miniGps">Waiting for GPS…</div>
+  <div id="miniGps">Starting GPS...</div>
   <div id="liveDistance"></div>
 </div>
 
 <dialog id="settings">
-  <h2>Map & boundary settings</h2>
+  <h2>Map & Boundary Settings</h2>
+
   <div class="field">
     <label>Base map</label>
     <select id="base">
+      <option value="esri">Esri World Imagery</option>
       <option value="googleSat">Google Satellite</option>
       <option value="googleHybrid">Google Hybrid</option>
-      <option value="esri">Esri World Imagery</option>
       <option value="osm">OpenStreetMap</option>
     </select>
   </div>
-  <label class="check"><input type="checkbox" id="wmsOn" checked> Show cadastral boundary layer</label>
-  <div class="field"><label>WMS service URL</label><input id="wmsUrl" type="url"></div>
-  <div class="field"><label>WMS layer name</label><input id="wmsName"></div>
+
+  <label class="check">
+    <input type="checkbox" id="wmsOn" checked>
+    Show cadastral boundary layer
+  </label>
+
+  <div class="field">
+    <label>WMS service URL</label>
+    <input id="wmsUrl" type="url">
+  </div>
+
+  <div class="field">
+    <label>WMS layer name</label>
+    <input id="wmsName">
+  </div>
+
   <div class="field">
     <label>Boundary opacity <output id="opacityValue">100%</output></label>
-    <input id="opacity" type="range" min="0.2" max="1" step="0.05" value="1">
+    <input id="opacity" type="range" min=".2" max="1" step=".05" value="1">
   </div>
+
   <div class="field">
-    <label>Boundary / number readability</label>
+    <label>Boundary readability</label>
     <select id="edge">
-      <option value="darkHalo">Dark halo (recommended)</option>
-      <option value="none">Original WMS appearance</option>
+      <option value="darkHalo">Dark halo</option>
+      <option value="none">Original appearance</option>
     </select>
   </div>
+
   <div class="field">
     <label>Satellite brightness <output id="brightnessValue">100%</output></label>
-    <input id="brightness" type="range" min="0.5" max="1" step="0.05" value="1">
+    <input id="brightness" type="range" min=".5" max="1.3" step=".05" value="1">
   </div>
+
   <div class="field">
     <label>Import KML boundary / pins</label>
     <input id="kmlImport" type="file" accept=".kml,application/vnd.google-earth.kml+xml">
   </div>
+
   <div class="dlg-actions">
     <button id="resetOffset">Reset alignment</button>
     <button data-close="settings">Cancel</button>
@@ -171,7 +577,7 @@ dialog h2{font-size:18px;margin:0 0 14px}
 </dialog>
 
 <dialog id="pinsDialog">
-  <h2>Saved survey pins</h2>
+  <h2>Saved Survey Pins</h2>
   <div class="pinlist" id="pinList"></div>
   <div class="dlg-actions">
     <button data-close="pinsDialog">Close</button>
@@ -180,27 +586,31 @@ dialog h2{font-size:18px;margin:0 0 14px}
 </dialog>
 
 <dialog id="helpDialog">
-  <h2>Quick guide</h2>
-  <p><b>Pin:</b> map taps do nothing by default. Choose Pin, then GPS Pin or Add Pin on Map to place multiple pins. Use Remove Last Pin or Clear All Pins to edit.</p>
-  <p><b>Distance:</b> tap each corner in sequence. Use Undo/Redo to correct points.</p>
-  <p><b>Area:</b> tap at least three corners. Area is calculated in cents, m², acres and hectares.</p>
-  <p><b>GPS:</b> allow location access over HTTPS. The GPS button adds your current position to the selected tool.</p>
-  <p><b>Alignment:</b> choose Alignment, drag the map to shift the cadastral overlay, then Apply Alignment. The offset is saved locally.</p>
-  <p><b>Layers:</b> choose a base map and configure the cadastral WMS layer.</p>
-  <p><b>Export:</b> export pins and the current measurement as CSV, GeoJSON or KML.</p>
-  <p class="hint">Measurements are approximate map calculations, not a substitute for an official land survey.</p>
-  <div class="dlg-actions"><button class="primary" data-close="helpDialog">Got it</button></div>
+  <h2>Quick Guide</h2>
+  <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
+  <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
+  <p><b>Area:</b> Tap at least three corners and finish the area.</p>
+  <p><b>GPS:</b> Allow location access over HTTPS.</p>
+  <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
+  <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Apply Alignment.</p>
+  <p><b>Export:</b> CSV, KML or GeoJSON.</p>
+  <p><b>Note:</b> Measurements are approximate, not a substitute for an official land survey.</p>
+  <div class="dlg-actions">
+    <button class="primary" data-close="helpDialog">Got it</button>
+  </div>
 </dialog>
 
 <script>
+window.leafletReady.then(() => {
+
 (() => {
 'use strict';
 
 const $ = id => document.getElementById(id);
-const STORE='plotSurveyPro_v1';
+const STORE = 'plotSurveyPro_v2';
 
-const defaults={
-  base:'googleSat',
+const defaults = {
+  base:'esri',
   wmsUrl:'https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms',
   wmsName:'cadastral:KL_Cad',
   wmsOn:true,
@@ -211,84 +621,138 @@ const defaults={
   offsetY:0
 };
 
-function readStore(k,fallback){
-  try{
+function readStore(k,fallback) {
+  try {
     const v=localStorage.getItem(STORE+'_'+k);
-    return v?JSON.parse(v):fallback;
-  }catch{return fallback}
+    return v ? JSON.parse(v) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 let config={...defaults,...readStore('config',{})};
 let pins=readStore('pins',[]);
-let tool='pan',points=[],redoStack=[],finished=false;
-let me=null,meMarker=null,accuracyCircle=null;
-let pinPlacement=false,alignMode=false,alignDrag=null;
-let liveAnchorId=null,alignmentStart=null;
-let baseLayer=null,wmsLayer=null;
-let measureLayer=L.layerGroup(),pinLayer=L.layerGroup(),importedLayer=L.layerGroup();
 
-const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:20}).setView([9.0173,76.5753],17);
+let tool='pan';
+let points=[];
+let redoStack=[];
+let finished=false;
+
+let me=null;
+let meMarker=null;
+let accuracyCircle=null;
+let gpsWatchId=null;
+let gpsStarted=false;
+
+let pinPlacement=false;
+let alignMode=false;
+let alignDrag=null;
+let liveAnchorId=null;
+let alignmentStart=null;
+
+let baseLayer=null;
+let wmsLayer=null;
+
+const measureLayer=L.layerGroup();
+const pinLayer=L.layerGroup();
+const importedLayer=L.layerGroup();
+
+const map=L.map('map',{
+  zoomControl:true,
+  minZoom:5,
+  maxZoom:20
+}).setView([9.0173,76.5753],17);
+
 L.control.zoom({position:'topright'}).addTo(map);
 
-const baseLayers={
-  googleSat:L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',{
-    subdomains:['mt0','mt1','mt2','mt3'],
-    maxZoom:20,maxNativeZoom:19,attribution:'Google'
-  }),
-  googleHybrid:L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',{
-    subdomains:['mt0','mt1','mt2','mt3'],
-    maxZoom:20,maxNativeZoom:19,attribution:'Google'
-  }),
-  esri:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
-    maxZoom:20,attribution:'Esri'
-  }),
-  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-    maxZoom:19,attribution:'© OpenStreetMap'
-  })
-};
-
-baseLayer=baseLayers[config.base]||baseLayers.googleSat;
-baseLayer.addTo(map);
 measureLayer.addTo(map);
 pinLayer.addTo(map);
 importedLayer.addTo(map);
 
-function save(){
-  try{
-    localStorage.setItem(STORE+'_pins',JSON.stringify(pins));
-    localStorage.setItem(STORE+'_config',JSON.stringify(config));
-  }catch{
-    toast('Storage is full. Export your survey data to keep a backup.');
-  }
-}
+/* BASE MAPS */
 
-function toast(msg){
+const baseLayers={
+
+  esri:L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      maxZoom:20,
+      maxNativeZoom:18,
+      attribution:'Esri World Imagery'
+    }
+  ),
+
+  googleSat:L.tileLayer(
+    'https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+    {
+      subdomains:['mt0','mt1','mt2','mt3'],
+      maxZoom:20,
+      maxNativeZoom:19,
+      attribution:'Google'
+    }
+  ),
+
+  googleHybrid:L.tileLayer(
+    'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    {
+      subdomains:['mt0','mt1','mt2','mt3'],
+      maxZoom:20,
+      maxNativeZoom:19,
+      attribution:'Google'
+    }
+  ),
+
+  osm:L.tileLayer(
+    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+      maxZoom:19,
+      attribution:'© OpenStreetMap'
+    }
+  )
+};
+
+function toast(msg) {
   const el=$('toast');
   el.textContent=msg;
   el.style.display='block';
   clearTimeout(toast.timer);
-  toast.timer=setTimeout(()=>el.style.display='none',2600);
+  toast.timer=setTimeout(()=>el.style.display='none',3000);
 }
 
-function esc(s){
+function save() {
+  try {
+    localStorage.setItem(STORE+'_pins',JSON.stringify(pins));
+    localStorage.setItem(STORE+'_config',JSON.stringify(config));
+  } catch {
+    toast('Storage full. Export your data for backup.');
+  }
+}
+
+function esc(s) {
   return String(s).replace(/[&<>"']/g,c=>({
-    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
   }[c]));
 }
 
-function fmtM(n){
-  return n<10?n.toFixed(2)+' m':n.toFixed(1)+' m';
+function fmtM(n) {
+  return n<10 ? n.toFixed(2)+' m' : n.toFixed(1)+' m';
 }
 
-function distance(a,b){
-  const R=6371008.8,p=Math.PI/180;
-  const d1=(b.lat-a.lat)*p,d2=(b.lng-a.lng)*p;
+function distance(a,b) {
+  const R=6371008.8;
+  const p=Math.PI/180;
+  const d1=(b.lat-a.lat)*p;
+  const d2=(b.lng-a.lng)*p;
   const h=Math.sin(d1/2)**2+
     Math.cos(a.lat*p)*Math.cos(b.lat*p)*Math.sin(d2/2)**2;
   return 2*R*Math.asin(Math.sqrt(h));
 }
 
-function areaM2(arr){
+function areaM2(arr) {
   if(arr.length<3)return 0;
   const R=6371008.8;
   const lat0=arr.reduce((s,p)=>s+p.lat,0)/arr.length*Math.PI/180;
@@ -304,85 +768,172 @@ function areaM2(arr){
   return Math.abs(sum)/2;
 }
 
-function applyBase(){
-  if(baseLayer)map.removeLayer(baseLayer);
-  baseLayer=baseLayers[config.base]||baseLayers.googleSat;
-  baseLayer.addTo(map);
-  baseLayer.bringToBack();
-  const c=baseLayer.getContainer();
-  if(c)c.style.filter=(config.base==='osm'?'none':'brightness('+config.baseBrightness+')');
+/* MAP LOADING */
+
+let tileErrors=0;
+let tileLoaded=false;
+
+function watchTiles(layer) {
+  tileErrors=0;
+  tileLoaded=false;
+
+  $('mapStatus').textContent='Loading satellite imagery...';
+  $('mapStatus').style.display='block';
+
+  layer.on('tileload',()=>{
+    tileLoaded=true;
+    $('mapStatus').style.display='none';
+  });
+
+  layer.on('tileerror',()=>{
+    tileErrors++;
+    if(!tileLoaded && tileErrors>=3) {
+      $('mapStatus').textContent=
+        'Map tiles unavailable. Check internet or change map layer.';
+      $('mapStatus').style.display='block';
+    }
+  });
 }
 
+function applyBase() {
+
+  if(baseLayer)map.removeLayer(baseLayer);
+
+  baseLayer=baseLayers[config.base]||baseLayers.esri;
+
+  watchTiles(baseLayer);
+
+  baseLayer.addTo(map);
+  baseLayer.bringToBack();
+
+  const container=baseLayer.getContainer();
+
+  if(container) {
+    container.style.filter=
+      config.base==='osm'
+      ?'none'
+      :'brightness('+config.baseBrightness+') saturate(1)';
+  }
+
+  map.invalidateSize();
+}
+
+applyBase();
+
 const ShiftWMS=L.TileLayer.WMS.extend({
-  getTileUrl(coords){
+
+  getTileUrl(coords) {
+
     const url=L.TileLayer.WMS.prototype.getTileUrl.call(this,coords);
+
     if(!config.offsetX&&!config.offsetY)return url;
-    const lat=map.getCenter().lat*Math.PI/180;
-    const dx=config.offsetX/(6378137*Math.cos(lat))*180/Math.PI;
-    const dy=config.offsetY/6378137*180/Math.PI;
+
     return url.replace(/bbox=([^&]+)/i,(match,value)=>{
+
       const b=value.split(',').map(Number);
+
       if(b.length!==4)return match;
-      return 'bbox='+[b[0]+dx,b[1]+dy,b[2]+dx,b[3]+dy].join(',');
+
+      return 'bbox='+[
+        b[0]+config.offsetX,
+        b[1]+config.offsetY,
+        b[2]+config.offsetX,
+        b[3]+config.offsetY
+      ].join(',');
+
     });
   }
 });
 
-function applyWms(){
+/* CADASTRAL BOUNDARIES */
+
+function applyWms() {
+
   if(wmsLayer)map.removeLayer(wmsLayer);
+
   wmsLayer=null;
-  if(config.wmsOn&&config.wmsUrl&&config.wmsName){
+
+  if(config.wmsOn&&config.wmsUrl&&config.wmsName) {
+
     wmsLayer=new ShiftWMS(config.wmsUrl,{
+
       layers:config.wmsName,
       format:'image/png',
       transparent:true,
       opacity:config.opacity,
       version:'1.1.1',
       maxZoom:20
+
     });
+
     wmsLayer.addTo(map);
+
     const style=()=>{
+
       const c=wmsLayer&&wmsLayer.getContainer();
+
       if(!c)return;
+
       c.style.filter=config.edge==='darkHalo'
         ?'drop-shadow(0 0 1.4px #05080f) drop-shadow(0 0 1.4px #05080f)'
         :'none';
     };
+
     wmsLayer.on('load',style);
-    setTimeout(style,100);
+    setTimeout(style,200);
   }
 }
 
 applyWms();
-map.on('zoomend',()=>updateMini());
 
-function startAlignment(){
-  if(!wmsLayer){
-    toast('Enable cadastral boundary layer in Layers first');
+map.on('zoomend',()=>{
+  updateMini();
+  map.invalidateSize();
+});
+
+/* ALIGNMENT */
+
+function startAlignment() {
+
+  if(!wmsLayer) {
+    toast('Enable cadastral boundaries in Layers first');
     return false;
   }
-  alignmentStart={x:config.offsetX||0,y:config.offsetY||0};
+
+  alignmentStart={
+    x:config.offsetX||0,
+    y:config.offsetY||0
+  };
+
   alignMode=true;
   map.dragging.disable();
   $('map').style.cursor='move';
-  toast('Drag the map to shift boundary overlay');
+
+  toast('Drag the map to align cadastral boundaries');
+
   return true;
 }
 
-function finishAlignment(saveIt){
+function finishAlignment(saveIt) {
+
   alignMode=false;
   alignDrag=null;
+
   map.dragging.enable();
   $('map').style.cursor='';
-  if(wmsLayer&&wmsLayer.getContainer())
+
+  if(wmsLayer&&wmsLayer.getContainer()) {
     wmsLayer.getContainer().style.transform='';
-  if(saveIt){
+  }
+
+  if(saveIt) {
     save();
     toast('Boundary alignment saved');
-  }else if(alignmentStart){
+  } else if(alignmentStart) {
     config.offsetX=alignmentStart.x;
     config.offsetY=alignmentStart.y;
   }
+
   alignmentStart=null;
   applyWms();
 }
@@ -390,39 +941,62 @@ function finishAlignment(saveIt){
 const mapEl=map.getContainer();
 
 mapEl.addEventListener('pointerdown',e=>{
+
   if(!alignMode||!wmsLayer||e.target.closest('.leaflet-control'))return;
-  alignDrag={x:e.clientX,y:e.clientY,pointerId:e.pointerId};
+
+  alignDrag={
+    x:e.clientX,
+    y:e.clientY,
+    pointerId:e.pointerId
+  };
+
   mapEl.setPointerCapture(e.pointerId);
   e.preventDefault();
 });
 
 mapEl.addEventListener('pointermove',e=>{
+
   if(!alignDrag)return;
+
   const c=wmsLayer&&wmsLayer.getContainer();
-  if(c)c.style.transform='translate('+
-    (e.clientX-alignDrag.x)+'px,'+
-    (e.clientY-alignDrag.y)+'px)';
+
+  if(c) {
+    c.style.transform=
+      'translate('+
+      (e.clientX-alignDrag.x)+'px,'+
+      (e.clientY-alignDrag.y)+'px)';
+  }
 });
 
 mapEl.addEventListener('pointerup',e=>{
+
   if(!alignDrag)return;
+
   const dx=e.clientX-alignDrag.x;
   const dy=e.clientY-alignDrag.y;
+
   alignDrag=null;
-  const mpp=40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/
+
+  const mpp=40075016.686*
+    Math.cos(map.getCenter().lat*Math.PI/180)/
     (256*Math.pow(2,map.getZoom()));
-  config.offsetX+=(dx*mpp);
-  config.offsetY+=(-dy*mpp);
+
+  config.offsetX+=dx*mpp;
+  config.offsetY-=dy*mpp;
+
   const c=wmsLayer&&wmsLayer.getContainer();
+
   if(c)c.style.transform='';
+
   applyWms();
   render();
 });
 
 mapEl.addEventListener('pointercancel',()=>{
   alignDrag=null;
-  if(wmsLayer&&wmsLayer.getContainer())
+  if(wmsLayer&&wmsLayer.getContainer()) {
     wmsLayer.getContainer().style.transform='';
+  }
 });
 
 $('applyAlign').onclick=()=>{
@@ -444,58 +1018,81 @@ $('resetAlign').onclick=()=>{
   toast('Alignment offset reset');
 };
 
-function setTool(v){
+/* TOOLS */
+
+function setTool(v) {
+
   if(alignMode&&v!=='align')finishAlignment(false);
-  if(v==='align'&&!startAlignment())v='pan';
+
   tool=v;
   pinPlacement=false;
 
-  if(v==='distance'||v==='area'){
+  $('addMapPin').classList.remove('active');
+
+  if(v==='distance'||v==='area') {
     points=[];
     redoStack=[];
     finished=false;
     redraw();
   }
 
-  document.querySelectorAll('[data-tool]').forEach(b=>
-    b.classList.toggle('active',b.dataset.tool===v)
-  );
+  if(v==='align'&&!startAlignment())v='pan';
 
-  $('activeToolLabel').textContent=({
+  tool=v;
+
+  document.querySelectorAll('[data-tool]').forEach(b=>{
+    b.classList.toggle('active',b.dataset.tool===v);
+  });
+
+  $('activeToolLabel').textContent={
     pan:'Pan / Navigate',
     pin:'Pin',
     distance:'Distance',
     area:'Area',
     align:'Alignment'
-  })[v]||v;
+  }[v]||v;
 
   $('pinActions').hidden=v!=='pin';
   $('measureActions').hidden=!(v==='distance'||v==='area');
   $('alignActions').hidden=v!=='align';
-  $('pinHint').textContent='Choose GPS Pin or Add Pin on Map. Map taps do not create pins unless Add Pin on Map is active.';
 
   render();
   updateMini();
 }
 
-document.querySelectorAll('[data-tool]').forEach(b=>
-  b.addEventListener('click',()=>setTool(b.dataset.tool))
-);
+document.querySelectorAll('[data-tool]').forEach(b=>{
+  b.addEventListener('click',()=>{
+    setTool(b.dataset.tool);
+  });
+});
 
 map.on('click',e=>{
-  if(tool==='pin'&&pinPlacement){
+
+  if(tool==='pin'&&pinPlacement) {
     createPin(e.latlng);
     return;
   }
-  if(tool==='distance'||tool==='area')addPoint(e.latlng);
+
+  if(tool==='distance'||tool==='area') {
+    addPoint(e.latlng);
+  }
+
 });
 
-$('pencil').onclick=()=>$('toolPanel').classList.toggle('open');
+$('pencil').onclick=()=>{
+  $('toolPanel').classList.toggle('open');
+};
 
-function createPin(ll){
+/* PINS */
+
+function createPin(ll) {
+
   const label=prompt('Survey number / pin label:','');
+
   if(label===null)return;
+
   const note=prompt('Notes (optional):','')||'';
+
   const pin={
     id:Date.now()+Math.random(),
     label:label.trim()||'Pin '+(pins.length+1),
@@ -504,250 +1101,370 @@ function createPin(ll){
     lng:ll.lng,
     created:new Date().toISOString()
   };
+
   pins.push(pin);
   liveAnchorId=pin.id;
+
   save();
   drawPins();
+
   toast('Pin saved · live GPS distance tracking started');
+
   updateMini();
 }
 
-function addPoint(ll){
-  points.push({lat:ll.lat,lng:ll.lng});
-  redoStack=[];
-  finished=false;
-  redraw();
+$('gpsPin').onclick=()=>{
+
+  if(!me) {
+    toast('GPS not ready. Check location permission.');
+    return;
+  }
+
+  createPin(me);
+};
+
+$('addMapPin').onclick=()=>{
+
+  pinPlacement=!pinPlacement;
+
+  $('addMapPin').classList.toggle('active',pinPlacement);
+
+  $('pinHint').textContent=pinPlacement
+    ?'Pin placement ON · tap map to add multiple pins. Tap again to stop.'
+    :'Pin placement OFF · map taps will not create pins.';
+
+  toast(pinPlacement?'Tap map to add pins':'Pin placement stopped');
+
   render();
-}
+};
 
-function undo(){
-  if(points.length){
-    redoStack.push(points.pop());
-    redraw();
-    render();
-  }
-}
+$('undoPin').onclick=()=>{
 
-function redo(){
-  if(redoStack.length){
-    points.push(redoStack.pop());
-    redraw();
-    render();
-  }
-}
-
-function redraw(){
-  measureLayer.clearLayers();
-
-  points.forEach((p,i)=>
-    L.marker([p.lat,p.lng],{
-      icon:L.divIcon({
-        className:'',
-        html:'<div class="vertex"></div>',
-        iconSize:[18,18],
-        iconAnchor:[9,9]
-      }),
-      draggable:true
-    }).on('drag',e=>{
-      const q=e.target.getLatLng();
-      points[i]={lat:q.lat,lng:q.lng};
-      render();
-    }).addTo(measureLayer)
-  );
-
-  if(points.length>1){
-    const line=L.polyline(points.map(p=>[p.lat,p.lng]),{
-      color:'#ef4444',
-      weight:3,
-      dashArray:tool==='distance'?'':'7 5'
-    }).addTo(measureLayer);
-
-    if(tool==='area'&&points.length>2&&finished){
-      line.addLatLng([points[0].lat,points[0].lng]);
-      L.polygon(points.map(p=>[p.lat,p.lng]),{
-        color:'#ef4444',
-        weight:2,
-        fillColor:'#ef4444',
-        fillOpacity:.16
-      }).addTo(measureLayer);
-    }
+  if(!pins.length) {
+    toast('No pins to remove');
+    return;
   }
 
-  const count=tool==='area'&&finished&&points.length>2
-    ?points.length:Math.max(0,points.length-1);
+  const removed=pins.pop();
 
-  for(let i=0;i<count;i++){
-    const a=points[i],b=points[(i+1)%points.length];
-    const mid=[(a.lat+b.lat)/2,(a.lng+b.lng)/2];
-    L.marker(mid,{
-      interactive:false,
-      icon:L.divIcon({
-        className:'',
-        html:'<span class="measure-label">'+fmtM(distance(a,b))+'</span>',
-        iconSize:[0,0]
-      })
-    }).addTo(measureLayer);
-  }
-}
-
-function render(){
-  let metric='Pan / Navigate';
-  let detail='Map movement only · no accidental pins';
-
-  if(tool==='pin'){
-    metric='Pins: '+pins.length;
-    detail=pinPlacement
-      ?'Tap map to add pins · tap Add Pin on Map again to stop'
-      :'Choose GPS Pin or Add Pin on Map';
-  }
-  else if(tool==='distance'||tool==='area'){
-    if(!points.length){
-      metric=tool==='distance'?'0.00 m':'0.00 cents';
-      detail='Tap map or Add GPS Point';
-    }else{
-      let total=0,sides=[];
-      const n=tool==='area'&&finished&&points.length>2
-        ?points.length:points.length-1;
-
-      for(let i=0;i<n;i++){
-        const d=distance(points[i],points[(i+1)%points.length]);
-        total+=d;
-        sides.push('S'+(i+1)+' '+fmtM(d));
-      }
-
-      if(tool==='distance'){
-        metric=fmtM(total);
-        detail=points.length+' points · '+sides.join(' · ');
-      }else{
-        const a=areaM2(points);
-        metric=(a/40.468564).toFixed(2)+' cents';
-        detail=a.toFixed(1)+' m² · '+
-          (a/10000).toFixed(4)+' ha · '+
-          (a/4046.8564).toFixed(4)+' acres · '+
-          sides.join(' · ');
-      }
-    }
-  }
-  else if(tool==='align'){
-    metric='Alignment mode';
-    detail='Drag map to shift cadastral overlay';
+  if(liveAnchorId===removed.id) {
+    liveAnchorId=pins.length?pins[pins.length-1].id:null;
   }
 
-  $('miniMetric').textContent=metric;
-  $('measureReadout').textContent=detail;
-  updateMini();
-}
+  save();
+  drawPins();
 
-function updateMini(){
-  const z='z'+map.getZoom();
-  $('miniGps').textContent=(me
-    ?me.lat.toFixed(5)+', '+me.lng.toFixed(5)
-    :'Waiting for GPS…')+' · '+z;
+  toast('Removed last pin: '+removed.label);
+};
 
-  const anchor=pins.find(p=>p.id===liveAnchorId)||pins[pins.length-1];
+$('clearPins').onclick=()=>{
 
-  if(me&&anchor){
-    $('liveDistance').textContent='From '+anchor.label+': '+fmtM(distance(anchor,me));
-  }else{
-    $('liveDistance').textContent='';
+  if(confirm('Delete ALL saved pins from this device? This cannot be undone.')) {
+
+    pins=[];
+    liveAnchorId=null;
+
+    save();
+    drawPins();
+
+    toast('All pins cleared');
   }
-}
+};
 
-function drawPins(){
+function drawPins() {
+
   pinLayer.clearLayers();
 
-  pins.forEach(p=>
+  pins.forEach(p=>{
+
     L.marker([p.lat,p.lng],{
+
       icon:L.divIcon({
         className:'',
         html:'<div class="pin-dot"></div>',
         iconSize:[17,17],
         iconAnchor:[8,8]
       })
-    }).bindTooltip(esc(p.label),{
+
+    })
+    .bindTooltip(esc(p.label),{
       permanent:true,
       direction:'top',
       offset:[0,-8],
       className:'pin-label'
-    }).addTo(pinLayer)
-  );
+    })
+    .addTo(pinLayer);
+
+  });
 
   $('pinManager').textContent='☷ Pins ('+pins.length+')';
+
   render();
 }
 
 drawPins();
 
+/* DISTANCE AND AREA */
+
+function addPoint(ll) {
+
+  points.push({
+    lat:ll.lat,
+    lng:ll.lng
+  });
+
+  redoStack=[];
+  finished=false;
+
+  redraw();
+  render();
+}
+
+function undo() {
+
+  if(points.length) {
+    redoStack.push(points.pop());
+    redraw();
+    render();
+  }
+}
+
+function redo() {
+
+  if(redoStack.length) {
+    points.push(redoStack.pop());
+    redraw();
+    render();
+  }
+}
+
+function redraw() {
+
+  measureLayer.clearLayers();
+
+  points.forEach((p,i)=>{
+
+    L.marker([p.lat,p.lng],{
+
+      icon:L.divIcon({
+        className:'',
+        html:'<div class="vertex"></div>',
+        iconSize:[18,18],
+        iconAnchor:[9,9]
+      }),
+
+      draggable:true
+
+    })
+
+    .on('drag',e=>{
+      const q=e.target.getLatLng();
+      points[i]={lat:q.lat,lng:q.lng};
+      render();
+    })
+
+    .on('dragend',()=>redraw())
+
+    .addTo(measureLayer);
+
+  });
+
+  if(points.length>1) {
+
+    const line=L.polyline(
+      points.map(p=>[p.lat,p.lng]),
+      {
+        color:'#ef4444',
+        weight:3,
+        dashArray:tool==='distance'?'':'7 5'
+      }
+    ).addTo(measureLayer);
+
+    if(tool==='area'&&points.length>2&&finished) {
+
+      line.addLatLng([points[0].lat,points[0].lng]);
+
+      L.polygon(
+        points.map(p=>[p.lat,p.lng]),
+        {
+          color:'#ef4444',
+          weight:2,
+          fillColor:'#ef4444',
+          fillOpacity:.16
+        }
+      ).addTo(measureLayer);
+
+    }
+  }
+
+  const count=tool==='area'&&finished&&points.length>2
+    ?points.length
+    :Math.max(0,points.length-1);
+
+  for(let i=0;i<count;i++) {
+
+    const a=points[i];
+    const b=points[(i+1)%points.length];
+
+    const mid=[
+      (a.lat+b.lat)/2,
+      (a.lng+b.lng)/2
+    ];
+
+    L.marker(mid,{
+
+      interactive:false,
+
+      icon:L.divIcon({
+        className:'',
+        html:'<span class="measure-label">'+
+          fmtM(distance(a,b))+
+          '</span>',
+        iconSize:[0,0]
+      })
+
+    }).addTo(measureLayer);
+  }
+}
+
+function render() {
+
+  let metric='Pan / Navigate';
+  let detail='Map movement only · no accidental pins';
+
+  if(tool==='pin') {
+
+    metric='Pins: '+pins.length;
+
+    detail=pinPlacement
+      ?'Tap map to add pins'
+      :'Choose GPS Pin or Add Pin on Map';
+
+  } else if(tool==='distance'||tool==='area') {
+
+    if(!points.length) {
+
+      metric=tool==='distance'?'0.00 m':'0.00 cents';
+      detail='Tap map or Add GPS Point';
+
+    } else {
+
+      let total=0;
+      let sides=[];
+
+      const n=tool==='area'&&finished&&points.length>2
+        ?points.length
+        :points.length-1;
+
+      for(let i=0;i<n;i++) {
+
+        const d=distance(points[i],points[(i+1)%points.length]);
+
+        total+=d;
+        sides.push('S'+(i+1)+' '+fmtM(d));
+
+      }
+
+      if(tool==='distance') {
+
+        metric=fmtM(total);
+
+        detail=points.length+' points · '+sides.join(' · ');
+
+      } else {
+
+        const a=areaM2(points);
+
+        metric=(a/40.468564).toFixed(2)+' cents';
+
+        detail=
+          a.toFixed(1)+' m² · '+
+          (a/10000).toFixed(4)+' ha · '+
+          (a/4046.8564).toFixed(4)+' acres · '+
+          sides.join(' · ');
+      }
+    }
+
+  } else if(tool==='align') {
+
+    metric='Alignment mode';
+    detail='Drag map to shift cadastral overlay';
+
+  }
+
+  $('miniMetric').textContent=metric;
+  $('measureReadout').textContent=detail;
+
+  updateMini();
+}
+
+function updateMini() {
+
+  const z='z'+map.getZoom();
+
+  $('miniGps').textContent=me
+    ?me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · '+z
+    :'GPS: '+$('miniGps').textContent+' · '+z;
+
+  const anchor=pins.find(p=>p.id===liveAnchorId)||pins[pins.length-1];
+
+  if(me&&anchor) {
+
+    $('liveDistance').textContent=
+      'From '+anchor.label+': '+fmtM(distance(anchor,me));
+
+  } else {
+
+    $('liveDistance').textContent='';
+
+  }
+}
+
 $('undoPoint').onclick=undo;
 $('redoPoint').onclick=redo;
 
 $('clearMeasure').onclick=()=>{
+
   points=[];
   redoStack=[];
   finished=false;
+
   redraw();
   render();
+
   toast('Measurement cleared');
 };
 
 $('finishMeasure').onclick=()=>{
-  if(tool==='area'&&points.length>=3){
+
+  if(tool==='area'&&points.length>=3) {
+
     finished=true;
     redraw();
     render();
+
     toast('Area closed');
-  }else{
-    toast('Area needs at least three points.');
+
+  } else {
+
+    toast('Area needs at least three points');
+
   }
 };
+
+/* GPS */
 
 $('gpsAdd').onclick=()=>{
-  if(!me){
+
+  if(!me) {
     toast('Waiting for GPS location. Check location permission.');
     return;
   }
-  if(tool==='distance'||tool==='area')addPoint(me);
-  else toast('Select Distance or Area first');
-};
 
-$('gpsPin').onclick=()=>{
-  if(!me){
-    toast('Waiting for GPS location. Check location permission.');
-    return;
-  }
-  createPin(me);
-};
-
-$('addMapPin').onclick=()=>{
-  pinPlacement=!pinPlacement;
-  $('addMapPin').classList.toggle('active',pinPlacement);
-  $('pinHint').textContent=pinPlacement
-    ?'Pin placement ON · tap the map to add multiple pins. Tap this button again to stop.'
-    :'Pin placement OFF · map taps will not create pins.';
-  toast(pinPlacement?'Tap map to add pins':'Pin placement stopped');
-  render();
-};
-
-$('undoPin').onclick=()=>{
-  if(!pins.length){
-    toast('No pins to remove');
-    return;
-  }
-  const removed=pins.pop();
-  if(liveAnchorId===removed.id)
-    liveAnchorId=pins.length?pins[pins.length-1].id:null;
-  save();
-  drawPins();
-  toast('Removed last pin: '+removed.label);
-};
-
-$('clearPins').onclick=()=>{
-  if(confirm('Delete ALL saved pins from this device? This cannot be undone.')){
-    pins=[];
-    liveAnchorId=null;
-    save();
-    drawPins();
-    toast('All pins cleared');
+  if(tool==='distance'||tool==='area') {
+    addPoint(me);
+  } else {
+    toast('Select Distance or Area first');
   }
 };
 
@@ -756,69 +1473,146 @@ $('center').onclick=()=>{
   else toast('GPS location is not available yet');
 };
 
-$('exportMeasure').onclick=()=>$('export').click();
+function startGPS() {
 
-map.on('locationfound',e=>{
-  me=e.latlng;
+  if(gpsStarted)return;
 
-  if(!meMarker){
-    meMarker=L.circleMarker(me,{
-      radius:7,
-      color:'#fff',
-      weight:2,
-      fillColor:'#2563eb',
-      fillOpacity:1
-    }).addTo(map);
+  gpsStarted=true;
 
-    accuracyCircle=L.circle(me,{
-      radius:e.accuracy,
-      color:'#2563eb',
-      weight:1,
-      fillOpacity:.06
-    }).addTo(map);
-  }else{
-    meMarker.setLatLng(me);
-    accuracyCircle.setLatLng(me).setRadius(e.accuracy);
+  if(!navigator.geolocation) {
+
+    $('miniGps').textContent='GPS not supported by browser';
+    return;
   }
 
-  updateMini();
+  $('miniGps').textContent='Requesting GPS permission...';
 
-  if(!map._gotFirstFix){
-    map.setView(me,18);
-    map._gotFirstFix=true;
-  }
-});
+  gpsWatchId=navigator.geolocation.watchPosition(
 
-map.on('locationerror',()=>{
-  $('miniGps').textContent='GPS unavailable · allow location access';
-});
+    position=>{
 
-map.locate({
-  watch:true,
-  enableHighAccuracy:true,
-  maximumAge:5000
-});
+      me=L.latLng(
+        position.coords.latitude,
+        position.coords.longitude
+      );
+
+      const accuracy=position.coords.accuracy;
+
+      if(!meMarker) {
+
+        meMarker=L.circleMarker(me,{
+
+          radius:8,
+          color:'#fff',
+          weight:3,
+          fillColor:'#2563eb',
+          fillOpacity:1
+
+        }).addTo(map);
+
+        accuracyCircle=L.circle(me,{
+
+          radius:accuracy,
+          color:'#2563eb',
+          weight:1,
+          fillOpacity:.06
+
+        }).addTo(map);
+
+      } else {
+
+        meMarker.setLatLng(me);
+
+        accuracyCircle
+          .setLatLng(me)
+          .setRadius(accuracy);
+
+      }
+
+      $('miniGps').textContent=
+        me.lat.toFixed(6)+', '+
+        me.lng.toFixed(6)+
+        ' · Accuracy ±'+Math.round(accuracy)+'m';
+
+      if(!map._gotFirstFix) {
+
+        map.setView(me,18);
+        map._gotFirstFix=true;
+
+      }
+
+      updateMini();
+
+    },
+
+    error=>{
+
+      const messages={
+
+        1:'Location denied · Allow location access',
+        2:'GPS unavailable · Check device location',
+        3:'GPS timeout · Retrying'
+
+      };
+
+      $('miniGps').textContent=
+        messages[error.code]||'GPS error';
+
+      if(error.code===1) {
+        toast('Allow location access in browser settings');
+      }
+
+    },
+
+    {
+
+      enableHighAccuracy:true,
+      maximumAge:0,
+      timeout:20000
+
+    }
+
+  );
+}
+
+/* START GPS AFTER MAP INITIALIZATION */
+
+startGPS();
+
+/* LAYERS AND SETTINGS */
 
 $('layers').onclick=()=>{
+
   $('base').value=config.base;
   $('wmsOn').checked=config.wmsOn;
   $('wmsUrl').value=config.wmsUrl;
   $('wmsName').value=config.wmsName;
   $('opacity').value=config.opacity;
-  $('opacityValue').textContent=Math.round(config.opacity*100)+'%';
+
+  $('opacityValue').textContent=
+    Math.round(config.opacity*100)+'%';
+
   $('edge').value=config.edge;
   $('brightness').value=config.baseBrightness;
-  $('brightnessValue').textContent=Math.round(config.baseBrightness*100)+'%';
+
+  $('brightnessValue').textContent=
+    Math.round(config.baseBrightness*100)+'%';
+
   $('settings').showModal();
 };
 
-$('brightness').oninput=e=>
-  $('brightnessValue').textContent=Math.round(e.target.value*100)+'%';
+$('brightness').oninput=e=>{
+  $('brightnessValue').textContent=
+    Math.round(e.target.value*100)+'%';
+};
 
-$('opacity').oninput=e=>
-  $('opacityValue').textContent=Math.round(e.target.value*100)+'%';
+$('opacity').oninput=e=>{
+  $('opacityValue').textContent=
+    Math.round(e.target.value*100)+'%';
+};
 
 $('applySettings').onclick=()=>{
+
   config={
     ...config,
     base:$('base').value,
@@ -832,79 +1626,115 @@ $('applySettings').onclick=()=>{
 
   applyBase();
   applyWms();
+
   save();
+
   $('settings').close();
+
   toast('Map settings applied');
 };
 
 $('resetOffset').onclick=()=>{
+
   config.offsetX=0;
   config.offsetY=0;
+
   applyWms();
   save();
+
   toast('Boundary alignment reset');
 };
 
+/* KML IMPORT */
+
 $('kmlImport').addEventListener('change',e=>{
+
   const file=e.target.files&&e.target.files[0];
+
   if(!file)return;
 
   const reader=new FileReader();
 
   reader.onload=()=>{
-    try{
-      const xml=new DOMParser().parseFromString(reader.result,'application/xml');
-      if(xml.querySelector('parsererror'))throw new Error('Invalid KML');
+
+    try {
+
+      const xml=new DOMParser().parseFromString(
+        reader.result,
+        'application/xml'
+      );
+
+      if(xml.querySelector('parsererror')) {
+        throw new Error('Invalid KML');
+      }
 
       let added=0;
 
       xml.querySelectorAll('Placemark').forEach(pm=>{
+
         const label=(pm.querySelector('name')?.textContent||'Imported pin').trim();
+
         const point=pm.querySelector('Point coordinates');
 
-        if(point){
+        if(point) {
+
           const vals=point.textContent.trim().split(/[\s,]+/).map(Number);
 
-          if(vals.length>=2&&Number.isFinite(vals[0])&&Number.isFinite(vals[1])){
+          if(vals.length>=2&&Number.isFinite(vals[0])&&Number.isFinite(vals[1])) {
+
             pins.push({
+
               id:Date.now()+Math.random(),
               label,
               note:'Imported from KML',
               lng:vals[0],
               lat:vals[1],
               created:new Date().toISOString()
+
             });
+
             added++;
           }
         }
 
-        const coords=pm.querySelector('Polygon outerBoundaryIs coordinates, LineString coordinates');
+        const coords=pm.querySelector(
+          'Polygon outerBoundaryIs coordinates, LineString coordinates'
+        );
 
-        if(coords){
-          const arr=coords.textContent.trim().split(/\s+/)
+        if(coords) {
+
+          const arr=coords.textContent.trim()
+            .split(/\s+/)
             .map(v=>v.split(',').map(Number))
             .filter(v=>v.length>=2&&Number.isFinite(v[0])&&Number.isFinite(v[1]))
             .map(v=>[v[1],v[0]]);
 
-          if(arr.length>1){
+          if(arr.length>1) {
+
             const layer=pm.querySelector('Polygon')
               ?L.polygon(arr,{color:'#f59e0b',weight:3,fillOpacity:.08})
               :L.polyline(arr,{color:'#f59e0b',weight:3});
 
             layer.bindTooltip(label).addTo(importedLayer);
+
           }
         }
+
       });
 
       save();
       drawPins();
 
-      if(importedLayer.getLayers().length)
+      if(importedLayer.getLayers().length) {
         map.fitBounds(importedLayer.getBounds().pad(.12));
+      }
 
       toast('KML imported · '+added+' pin(s) added');
-    }catch(err){
+
+    } catch(err) {
+
       toast('Could not read this KML file');
+
     }
   };
 
@@ -912,29 +1742,35 @@ $('kmlImport').addEventListener('change',e=>{
   e.target.value='';
 });
 
-document.querySelectorAll('[data-close]').forEach(b=>
-  b.onclick=()=>$(b.dataset.close).close()
-);
+/* PIN MANAGER */
 
 $('pinManager').onclick=()=>{
+
   const list=$('pinList');
+
   list.replaceChildren();
 
-  if(!pins.length)list.textContent='No pins saved yet.';
+  if(!pins.length) {
+    list.textContent='No pins saved yet.';
+  }
 
   pins.forEach(p=>{
+
     const row=document.createElement('div');
     row.className='pinrow';
 
     const info=document.createElement('div');
-    info.innerHTML='<b>'+esc(p.label)+'</b><small>'+
-      p.lat.toFixed(6)+', '+p.lng.toFixed(6)+
+
+    info.innerHTML=
+      '<b>'+esc(p.label)+'</b>'+
+      '<small>'+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+
       (p.note?' · '+esc(p.note):'')+'</small>';
 
     const controls=document.createElement('div');
 
     const go=document.createElement('button');
     go.textContent='View';
+
     go.onclick=()=>{
       map.setView([p.lat,p.lng],19);
       $('pinsDialog').close();
@@ -942,40 +1778,62 @@ $('pinManager').onclick=()=>{
 
     const del=document.createElement('button');
     del.textContent='Delete';
+
     del.onclick=()=>{
-      if(confirm('Delete '+p.label+'?')){
+
+      if(confirm('Delete '+p.label+'?')) {
+
         pins=pins.filter(x=>x.id!==p.id);
+
+        if(liveAnchorId===p.id) {
+          liveAnchorId=pins.length?pins[pins.length-1].id:null;
+        }
+
         save();
         drawPins();
         $('pinManager').click();
+
       }
     };
 
     controls.append(go,del);
     row.append(info,controls);
     list.append(row);
+
   });
 
   $('pinsDialog').showModal();
 };
 
-$('help').onclick=()=>$('helpDialog').showModal();
+document.querySelectorAll('[data-close]').forEach(b=>{
+  b.onclick=()=>$(b.dataset.close).close();
+});
 
-function csvEscape(v){
+$('help').onclick=()=>{
+  $('helpDialog').showModal();
+};
+
+/* EXPORT */
+
+function csvEscape(v) {
   return '"'+String(v??'').replace(/"/g,'""')+'"';
 }
 
-function download(name,data,type){
+function download(name,data,type) {
+
   const blob=new Blob([data],{type});
   const url=URL.createObjectURL(blob);
+
   const a=document.createElement('a');
   a.href=url;
   a.download=name;
   a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 
-function exportCSV(){
+function exportCSV() {
+
   const rows=[
     ['label','notes','latitude','longitude','created'],
     ...pins.map(p=>[p.label,p.note,p.lat,p.lng,p.created])
@@ -988,33 +1846,43 @@ function exportCSV(){
   );
 }
 
-function exportGeoJSON(){
+function exportGeoJSON() {
+
   const features=pins.map(p=>({
+
     type:'Feature',
+
     properties:{
       label:p.label,
       notes:p.note,
       created:p.created
     },
+
     geometry:{
       type:'Point',
       coordinates:[p.lng,p.lat]
     }
+
   }));
 
-  if(points.length){
+  if(points.length) {
+
     const coords=points.map(p=>[p.lng,p.lat]);
 
     features.push({
+
       type:'Feature',
+
       properties:{
         name:'Current measurement',
         tool,
         area_m2:tool==='area'?areaM2(points):null
       },
+
       geometry:tool==='area'&&points.length>2
         ?{type:'Polygon',coordinates:[[...coords,coords[0]]]}
         :{type:'LineString',coordinates:coords}
+
     });
   }
 
@@ -1025,41 +1893,59 @@ function exportGeoJSON(){
   );
 }
 
-function exportKML(){
+function exportKML() {
+
   let placemarks=pins.map(p=>
-    '<Placemark><name>'+esc(p.label)+'</name><description>'+
-    esc(p.note||'')+'</description><Point><coordinates>'+
-    p.lng+','+p.lat+',0</coordinates></Point></Placemark>'
+
+    '<Placemark>'+
+    '<name>'+esc(p.label)+'</name>'+
+    '<description>'+esc(p.note||'')+'</description>'+
+    '<Point><coordinates>'+p.lng+','+p.lat+',0</coordinates></Point>'+
+    '</Placemark>'
+
   ).join('');
 
-  if(points.length>1){
-    const coords=points.map(p=>p.lng+','+p.lat+',0);
-    if(tool==='area'&&points.length>2)coords.push(coords[0]);
+  if(points.length>1) {
 
-    placemarks+='<Placemark><name>Current '+tool+'</name>'+
+    const coords=points.map(p=>p.lng+','+p.lat+',0');
+
+    if(tool==='area'&&points.length>2) {
+      coords.push(coords[0]);
+    }
+
+    placemarks+=
+      '<Placemark><name>Current '+tool+'</name>'+
       (tool==='area'&&points.length>2
         ?'<Polygon><outerBoundaryIs><LinearRing><coordinates>'+
-          coords.join(' ')+'</coordinates></LinearRing></outerBoundaryIs></Polygon>'
-        :'<LineString><coordinates>'+coords.join(' ')+'</coordinates></LineString>')+
+          coords.join(' ')+
+          '</coordinates></LinearRing></outerBoundaryIs></Polygon>'
+        :'<LineString><coordinates>'+
+          coords.join(' ')+
+          '</coordinates></LineString>')+
       '</Placemark>';
   }
 
   download(
     'plot-survey.kml',
     '<?xml version="1.0" encoding="UTF-8"?>'+
-    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+
-    placemarks+'</Document></kml>',
+    '<kml xmlns="http://www.opengis.net/kml/2.2">'+
+    '<Document>'+placemarks+'</Document></kml>',
     'application/vnd.google-earth.kml+xml'
   );
 }
 
 $('export').onclick=()=>{
-  if(!pins.length&&!points.length){
-    toast('Add a pin or measurement before exporting.');
+
+  if(!pins.length&&!points.length) {
+    toast('Add a pin or measurement before exporting');
     return;
   }
 
-  const choice=prompt('Export format: CSV, KML or GeoJSON','KML');
+  const choice=prompt(
+    'Export format: CSV, KML or GeoJSON',
+    'KML'
+  );
+
   if(!choice)return;
 
   const f=choice.trim().toLowerCase();
@@ -1070,12 +1956,36 @@ $('export').onclick=()=>{
   else toast('Choose CSV, KML or GeoJSON');
 };
 
+$('exportMeasure').onclick=()=>$('export').click();
 $('exportPins').onclick=exportCSV;
+
+/* INITIALIZATION */
 
 setTool('pan');
 updateMini();
 
+setTimeout(()=>{
+  map.invalidateSize();
+},500);
+
+window.addEventListener('resize',()=>{
+  map.invalidateSize();
+});
+
 })();
+}).catch(error=>{
+
+  const status=document.getElementById('mapStatus');
+
+  status.textContent=
+    'Map library could not load. Check internet connection and reload.';
+
+  status.style.display='block';
+
+  console.error(error);
+
+});
 </script>
+
 </body>
 </html>
