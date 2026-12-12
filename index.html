@@ -121,6 +121,33 @@ select,button,input {font:inherit}
 
 #toolPanel.open {display:block}
 
+#alignBar {
+  position:absolute;
+  z-index:1095;
+  left:50%;
+  top:calc(10px + env(safe-area-inset-top));
+  transform:translateX(-50%);
+  display:none;
+  align-items:center;
+  gap:6px;
+  padding:7px 9px;
+  border:1px solid #fff;
+  border-radius:14px;
+  background:var(--panel);
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(14px);
+  max-width:calc(100vw - 68px);
+}
+
+#alignBar.open {display:flex}
+
+#alignBar .panel-btn {
+  min-height:36px;
+  padding:6px 10px;
+  font-size:11px;
+  white-space:nowrap;
+}
+
 .panel-title {
   display:flex;
   justify-content:space-between;
@@ -548,6 +575,12 @@ dialog h2 {
 <div class="toast" id="toast"></div>
 <div id="mapStatus">Loading map...</div>
 
+<div id="alignBar">
+  <button class="panel-btn primary" id="applyAlign" type="button">✓ Save</button>
+  <button class="panel-btn" id="cancelAlign" type="button">Cancel</button>
+  <button class="panel-btn" id="resetAlign" type="button">Reset</button>
+</div>
+
 <button class="fab" id="layers" aria-label="Map layers">▤</button>
 <button class="fab" id="pencil" aria-label="Survey tools">✎</button>
 
@@ -646,13 +679,8 @@ dialog h2 {
   </div>
 
   <div class="panel-section" id="alignActions" hidden>
-    <div class="tool-grid">
-      <button class="panel-btn primary" id="applyAlign">✓ Apply Alignment</button>
-      <button class="panel-btn" id="cancelAlign">Cancel</button>
-      <button class="panel-btn" id="resetAlign">Reset Offset</button>
-    </div>
     <p class="panel-hint">
-      Drag the map to shift cadastral boundaries.
+      Drag anywhere on the map to shift cadastral boundaries.
       Satellite imagery remains fixed.
     </p>
   </div>
@@ -759,10 +787,10 @@ dialog h2 {
   <p><b>Search:</b> Find a place by name, jump to lat,long, or locate a plot by village, block and survey number.</p>
   <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
   <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
-  <p><b>Area:</b> Tap at least three corners and finish the area.</p>
+  <p><b>Area:</b> Tap at least three corners, then tap near the first green dot (or Finish Area) to close and view area.</p>
   <p><b>GPS:</b> Allow location access over HTTPS.</p>
   <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
-  <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Apply Alignment.</p>
+  <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Save.</p>
   <p><b>Export:</b> CSV or KML.</p>
   <p><b>Note:</b> Measurements are approximate, not a substitute for an official land survey.</p>
   <div class="dlg-actions">
@@ -1023,7 +1051,6 @@ function applyWms(keepGhost) {
   const old=wmsLayer;
   wmsLayer=null;
 
-  /* Remove any leftover ghost overlays unless we are mid-drag handover */
   if(!keepGhost) {
     ghostLayers.forEach(g=>{
       if(map.hasLayer(g))map.removeLayer(g);
@@ -1060,7 +1087,6 @@ function applyWms(keepGhost) {
     layer.on('load',style);
     setTimeout(style,200);
 
-    /* Keep the old (already dragged) overlay on screen until the new one has loaded */
     if(old&&keepGhost) {
       ghostLayers.push(old);
 
@@ -1070,7 +1096,7 @@ function applyWms(keepGhost) {
       };
 
       layer.once('load',drop);
-      setTimeout(drop,5000);
+      setTimeout(drop,1600);
     }
   } else if(old&&keepGhost&&map.hasLayer(old)) {
     map.removeLayer(old);
@@ -1083,6 +1109,8 @@ map.on('zoomend',()=>{
   updateMini();
   map.invalidateSize();
 });
+
+const mapEl=map.getContainer();
 
 function startAlignment() {
   if(!wmsLayer) {
@@ -1097,9 +1125,13 @@ function startAlignment() {
 
   alignMode=true;
   map.dragging.disable();
-  $('map').style.cursor='move';
+  map.touchZoom.disable();
+  mapEl.style.touchAction='none';
+  mapEl.style.cursor='move';
+  $('alignBar').classList.add('open');
+  $('toolPanel').classList.remove('open');
 
-  toast('Drag the map to align cadastral boundaries');
+  toast('Drag the map to align cadastral boundaries, then tap Save');
 
   return true;
 }
@@ -1109,7 +1141,10 @@ function finishAlignment(saveIt) {
   alignDrag=null;
 
   map.dragging.enable();
-  $('map').style.cursor='';
+  map.touchZoom.enable();
+  mapEl.style.touchAction='';
+  mapEl.style.cursor='';
+  $('alignBar').classList.remove('open');
 
   if(wmsLayer&&wmsLayer.getContainer()) {
     wmsLayer.getContainer().style.transform='';
@@ -1127,57 +1162,91 @@ function finishAlignment(saveIt) {
   applyWms();
 }
 
-const mapEl=map.getContainer();
+function getClientXY(e) {
+  if(e.touches&&e.touches.length) {
+    return {x:e.touches[0].clientX,y:e.touches[0].clientY};
+  }
+  if(e.changedTouches&&e.changedTouches.length) {
+    return {x:e.changedTouches[0].clientX,y:e.changedTouches[0].clientY};
+  }
+  return {x:e.clientX,y:e.clientY};
+}
 
-mapEl.addEventListener('pointerdown',e=>{
-  if(!alignMode||!wmsLayer||e.target.closest('.leaflet-control'))return;
+function onAlignStart(e) {
+  if(!alignMode||!wmsLayer)return;
+  if(e.target.closest('.leaflet-control, #alignBar, .fab, #toolPanel, dialog'))return;
+
+  const pt=getClientXY(e);
+  if(typeof pt.x!=='number')return;
 
   alignDrag={
-    x:e.clientX,
-    y:e.clientY,
+    x:pt.x,
+    y:pt.y,
     pointerId:e.pointerId
   };
 
-  mapEl.setPointerCapture(e.pointerId);
-  e.preventDefault();
-});
+  if(typeof e.pointerId==='number'&&mapEl.setPointerCapture) {
+    try { mapEl.setPointerCapture(e.pointerId); } catch {}
+  }
 
-mapEl.addEventListener('pointermove',e=>{
+  if(e.cancelable)e.preventDefault();
+}
+
+function onAlignMove(e) {
   if(!alignDrag)return;
+
+  const pt=getClientXY(e);
+  if(typeof pt.x!=='number')return;
 
   const c=wmsLayer&&wmsLayer.getContainer();
-
   if(c) {
     c.style.transform=
-      'translate('+
-      (e.clientX-alignDrag.x)+'px,'+
-      (e.clientY-alignDrag.y)+'px)';
+      'translate3d('+
+      (pt.x-alignDrag.x)+'px,'+
+      (pt.y-alignDrag.y)+'px,0)';
   }
-});
 
-mapEl.addEventListener('pointerup',e=>{
+  if(e.cancelable)e.preventDefault();
+}
+
+function onAlignEnd(e) {
   if(!alignDrag)return;
 
-  const dx=e.clientX-alignDrag.x;
-  const dy=e.clientY-alignDrag.y;
+  const pt=getClientXY(e);
+  const dx=pt.x-alignDrag.x;
+  const dy=pt.y-alignDrag.y;
+
+  if(typeof alignDrag.pointerId==='number'&&mapEl.releasePointerCapture) {
+    try { mapEl.releasePointerCapture(alignDrag.pointerId); } catch {}
+  }
 
   alignDrag=null;
 
   if(!dx&&!dy)return;
 
-  /* map units (metres) per screen pixel at this zoom */
   const mpp=40075016.686/(256*Math.pow(2,map.getZoom()));
 
-  /* The overlay moves WITH your finger, so the data window moves the opposite way */
   config.offsetX-=dx*mpp;
   config.offsetY+=dy*mpp;
 
-  /* keep the dragged overlay visible until the new tiles are ready (no blink) */
   applyWms(true);
   render();
+}
+
+mapEl.addEventListener('pointerdown',onAlignStart,{passive:false});
+mapEl.addEventListener('pointermove',onAlignMove,{passive:false});
+mapEl.addEventListener('pointerup',onAlignEnd);
+mapEl.addEventListener('pointercancel',()=>{
+  alignDrag=null;
+  if(wmsLayer&&wmsLayer.getContainer()) {
+    wmsLayer.getContainer().style.transform='';
+  }
 });
 
-mapEl.addEventListener('pointercancel',()=>{
+mapEl.addEventListener('touchstart',onAlignStart,{passive:false});
+mapEl.addEventListener('touchmove',onAlignMove,{passive:false});
+mapEl.addEventListener('touchend',onAlignEnd);
+mapEl.addEventListener('touchcancel',()=>{
   alignDrag=null;
   if(wmsLayer&&wmsLayer.getContainer()) {
     wmsLayer.getContainer().style.transform='';
@@ -1187,7 +1256,6 @@ mapEl.addEventListener('pointercancel',()=>{
 $('applyAlign').onclick=()=>{
   if(alignMode)finishAlignment(true);
   setTool('pan');
-  $('toolPanel').classList.remove('open');
 };
 
 $('cancelAlign').onclick=()=>{
@@ -1251,6 +1319,8 @@ document.querySelectorAll('[data-tool]').forEach(b=>{
 });
 
 map.on('click',e=>{
+  if(alignMode)return;
+
   if(tool==='pin'&&pinPlacement) {
     createPin(e.latlng);
     return;
@@ -1371,7 +1441,34 @@ function drawPins() {
   render();
 }
 
+/* ================= MEASUREMENT & SNAP-CLOSE ================= */
+
+function isNearFirst(ll) {
+  if(tool!=='area'||points.length<3)return false;
+  const p1=map.latLngToContainerPoint([points[0].lat,points[0].lng]);
+  const p2=map.latLngToContainerPoint(ll);
+  return p1.distanceTo(p2)<=42;
+}
+
+function closeAreaWithSnap() {
+  finished=true;
+  redoStack=[];
+  redraw();
+  render();
+  toast('Closed at first point · Area calculated');
+}
+
 function addPoint(ll) {
+  if(finished) {
+    toast('Area already closed. Tap Undo Point to reopen.');
+    return;
+  }
+
+  if(isNearFirst(ll)) {
+    closeAreaWithSnap();
+    return;
+  }
+
   points.push({
     lat:ll.lat,
     lng:ll.lng
@@ -1385,6 +1482,14 @@ function addPoint(ll) {
 }
 
 function undo() {
+  if(finished) {
+    finished=false;
+    redraw();
+    render();
+    toast('Area reopened');
+    return;
+  }
+
   if(points.length) {
     redoStack.push(points.pop());
     redraw();
@@ -1404,14 +1509,19 @@ function redraw() {
   measureLayer.clearLayers();
 
   points.forEach((p,i)=>{
+    const isSnapDot=tool==='area'&&i===0&&points.length>=3&&!finished;
+
     L.marker([p.lat,p.lng],{
       icon:L.divIcon({
         className:'',
-        html:'<div class="vertex"></div>',
+        html:'<div class="vertex" style="'+(isSnapDot?'background:#16a34a;transform:scale(1.25);':'')+'"></div>',
         iconSize:[18,18],
         iconAnchor:[9,9]
       }),
       draggable:true
+    })
+    .on('click',()=>{
+      if(isSnapDot)closeAreaWithSnap();
     })
     .on('drag',e=>{
       const q=e.target.getLatLng();
@@ -1485,7 +1595,7 @@ function render() {
       :'Choose GPS Pin or Add Pin on Map';
   } else if(tool==='distance'||tool==='area') {
     if(!points.length) {
-      metric=tool==='distance'?'0.00 m (0)':'0.00 cents';
+      metric=tool==='distance'?'0.00 m (0)':'Tap 3+ corners';
       detail='Tap map or Add GPS Point';
     } else {
       let total=0;
@@ -1504,6 +1614,11 @@ function render() {
       if(tool==='distance') {
         metric=fmtM(total);
         detail=points.length+' points · '+sides.join(' · ');
+      } else if(!finished||points.length<3) {
+        metric=points.length<3
+          ?'Add '+(3-points.length)+' more pt'
+          :'Tap 1st dot to close';
+        detail=points.length+' pts · '+sides.join(' · ');
       } else {
         const a=areaM2(points);
         metric=(a/40.468564).toFixed(2)+' cents';
@@ -1561,10 +1676,7 @@ $('clearMeasure').onclick=()=>{
 
 $('finishMeasure').onclick=()=>{
   if(tool==='area'&&points.length>=3) {
-    finished=true;
-    redraw();
-    render();
-    toast('Area closed');
+    closeAreaWithSnap();
   } else {
     toast('Area needs at least three points');
   }
@@ -1600,7 +1712,6 @@ const VILLAGE_NAMES={
   erath:'Erathu'
 };
 
-/* Rough box around Adoor taluk, used to narrow cadastral queries */
 const TALUK_BBOX=[76.55,8.95,76.90,9.30];
 
 function searchStatus(msg) {
@@ -1669,8 +1780,6 @@ $('clearSearch').onclick=()=>{
   searchStatus('');
 };
 
-/* ---- 1. Place search (OpenStreetMap Nominatim) ---- */
-
 async function nominatim(q) {
   const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in'+
     '&viewbox=76.3,9.5,77.2,8.7&q='+encodeURIComponent(q);
@@ -1736,8 +1845,6 @@ $('placeQ').addEventListener('keydown',e=>{
   if(e.key==='Enter')placeSearch();
 });
 
-/* ---- 2. Lat, Long ---- */
-
 function parseLatLng(s) {
   const nums=s.replace(/[°NnEe]/g,' ').match(/-?\d+(?:\.\d+)?/g);
   if(!nums||nums.length<2)return null;
@@ -1745,7 +1852,6 @@ function parseLatLng(s) {
   let a=+nums[0];
   let b=+nums[1];
 
-  /* Accept long,lat typed the wrong way round */
   if(Math.abs(a)>90||(a>60&&b<40)) {
     const t=a;
     a=b;
@@ -1775,8 +1881,6 @@ $('llGo').onclick=latLngSearch;
 $('llQ').addEventListener('keydown',e=>{
   if(e.key==='Enter')latLngSearch();
 });
-
-/* ---- 3. Cadastral search (Bhuvan WFS) ---- */
 
 function wfsBase() {
   return (config.wmsUrl||'').replace(/\/wms\/?(\?.*)?$/i,'/wfs');
@@ -1849,7 +1953,6 @@ async function wfsRequest(params) {
     }
   } catch(err) {
     if(err.message==='BADQUERY')throw err;
-    /* Network / CORS failure: try JSONP */
     return jsonpRequest(url);
   }
 }
@@ -1894,7 +1997,6 @@ function shiftCoord(c) {
 
   if(!config.offsetX&&!config.offsetY)return ll;
 
-  /* Keep the highlight lined up with the (possibly shifted) cadastral overlay */
   const pt=L.CRS.EPSG3857.project(ll);
 
   return L.CRS.EPSG3857.unproject(
@@ -2267,16 +2369,12 @@ $('resetOffset').onclick=()=>{
   toast('Boundary alignment reset');
 };
 
-/* DIALOG CLOSE HANDLERS */
-
 document.querySelectorAll('[data-close]').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const dlg=$(btn.dataset.close);
     if(dlg&&typeof dlg.close==='function')dlg.close();
   });
 });
-
-/* PINS MANAGER */
 
 function renderPinList() {
   const list=$('pinList');
@@ -2315,8 +2413,6 @@ $('pinManager').onclick=()=>{
 };
 
 $('help').onclick=()=>$('helpDialog').showModal();
-
-/* KML IMPORT */
 
 $('kmlImport').onchange=e=>{
   const file=e.target.files&&e.target.files[0];
@@ -2368,8 +2464,6 @@ $('kmlImport').onchange=e=>{
   reader.readAsText(file);
   e.target.value='';
 };
-
-/* EXPORT DATA */
 
 async function shareOrDownload(files,title) {
   if(!files.length){
