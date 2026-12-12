@@ -9,6 +9,8 @@
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+
 <script>
 /* Load Leaflet with automatic CDN fallback */
 window.leafletReady = new Promise((resolve, reject) => {
@@ -924,6 +926,7 @@ let alignmentStart=null;
 
 let baseLayer=null;
 let wmsLayer=null;
+let kurampalaOverlay=null;
 let fieldCache=null;
 
 const measureLayer=L.layerGroup();
@@ -1246,6 +1249,58 @@ function applyWms(keepGhost) {
 }
 
 applyWms();
+
+/* ================= FIXED KURAMPALA LITHO GEOTIFF OVERLAY ================= */
+// Bounds from QGIS (EPSG:4326): [ [South, West], [North, East] ]
+const KURAMPALA_BOUNDS = [
+  [9.169688990, 76.671233678],
+  [9.222964742, 76.710293194]
+];
+
+async function loadKurampalaTiff() {
+  if (!window.GeoTIFF) return;
+  try {
+    const tiff = await GeoTIFF.fromUrl('kurampala_litho_layer.tif');
+    const image = await tiff.getImage();
+    const width = image.getWidth();
+    const height = image.getHeight();
+    const rasters = await image.readRasters({ interleave: true });
+    const spp = image.getSamplesPerPixel();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const imgData = ctx.createImageData(width, height);
+
+    for (let i = 0, j = 0; i < imgData.data.length; i += 4, j += spp) {
+      const r = rasters[j] ?? 0;
+      const g = spp > 1 ? rasters[j + 1] : r;
+      const b = spp > 2 ? rasters[j + 2] : r;
+      const bandAlpha = spp > 3 ? rasters[j + 3] : 255;
+
+      // Make white background transparent so underlying map/satellite remains visible
+      const isWhiteBg = r > 235 && g > 235 && b > 235;
+      imgData.data[i] = r;
+      imgData.data[i + 1] = g;
+      imgData.data[i + 2] = b;
+      imgData.data[i + 3] = (isWhiteBg || bandAlpha === 0) ? 0 : bandAlpha;
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    if (kurampalaOverlay && map.hasLayer(kurampalaOverlay)) {
+      map.removeLayer(kurampalaOverlay);
+    }
+    kurampalaOverlay = L.imageOverlay(canvas.toDataURL('image/png'), KURAMPALA_BOUNDS, {
+      opacity: config.opacity,
+      interactive: false
+    }).addTo(map);
+  } catch (err) {
+    console.warn('Kurampala litho TIFF load skipped:', err);
+  }
+}
+
+loadKurampalaTiff();
 
 map.on('zoomend',()=>{
   updateMini();
@@ -2460,7 +2515,6 @@ function startGPS() {
         position.coords.longitude
       );
 
-      // Only use GPS course heading when moving noticeably (speed > 0.6 m/s)
       if (
         typeof position.coords.heading === 'number' &&
         !Number.isNaN(position.coords.heading) &&
@@ -2595,6 +2649,7 @@ $('applySettings').onclick=()=>{
 
   applyBase();
   applyWms();
+  if (kurampalaOverlay) kurampalaOverlay.setOpacity(config.opacity);
 
   save();
 
