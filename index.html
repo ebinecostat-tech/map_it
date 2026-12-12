@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -279,11 +278,15 @@ select,button,input {font:inherit}
 .measure-label {
   background:#172033;
   color:#fff;
-  border:0;
+  border:1px solid #ffffff40;
   border-radius:6px;
-  padding:3px 6px;
+  padding:3px 7px;
   font-size:11px;
   font-weight:750;
+  white-space:nowrap;
+  display:inline-block;
+  transform:translate(-50%,-50%);
+  box-shadow:0 2px 6px #0005;
 }
 
 dialog {
@@ -669,10 +672,7 @@ measureLayer.addTo(map);
 pinLayer.addTo(map);
 importedLayer.addTo(map);
 
-/* BASE MAPS */
-
 const baseLayers={
-
   esri:L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     {
@@ -681,7 +681,6 @@ const baseLayers={
       attribution:'Esri World Imagery'
     }
   ),
-
   googleSat:L.tileLayer(
     'https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
     {
@@ -691,7 +690,6 @@ const baseLayers={
       attribution:'Google'
     }
   ),
-
   googleHybrid:L.tileLayer(
     'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
     {
@@ -701,7 +699,6 @@ const baseLayers={
       attribution:'Google'
     }
   ),
-
   osm:L.tileLayer(
     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     {
@@ -730,16 +727,18 @@ function save() {
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g,c=>({
-    '&':'&amp;',
-    '<':'&lt;',
-    '>':'&gt;',
-    '"':'&quot;',
-    "'":'&#39;'
+    '&':'&',
+    '<':'<',
+    '>':'>',
+    '"':'"',
+    "'":'''
   }[c]));
 }
 
 function fmtM(n) {
-  return n<10 ? n.toFixed(2)+' m' : n.toFixed(1)+' m';
+  const m = n < 10 ? n.toFixed(2) : n.toFixed(1);
+  const steps = Math.round(n / 0.8);
+  return m + ' m (' + steps + ')';
 }
 
 function distance(a,b) {
@@ -768,8 +767,6 @@ function areaM2(arr) {
   return Math.abs(sum)/2;
 }
 
-/* MAP LOADING */
-
 let tileErrors=0;
 let tileLoaded=false;
 
@@ -796,7 +793,6 @@ function watchTiles(layer) {
 }
 
 function applyBase() {
-
   if(baseLayer)map.removeLayer(baseLayer);
 
   baseLayer=baseLayers[config.base]||baseLayers.esri;
@@ -821,15 +817,12 @@ function applyBase() {
 applyBase();
 
 const ShiftWMS=L.TileLayer.WMS.extend({
-
   getTileUrl(coords) {
-
     const url=L.TileLayer.WMS.prototype.getTileUrl.call(this,coords);
 
     if(!config.offsetX&&!config.offsetY)return url;
 
     return url.replace(/bbox=([^&]+)/i,(match,value)=>{
-
       const b=value.split(',').map(Number);
 
       if(b.length!==4)return match;
@@ -840,36 +833,28 @@ const ShiftWMS=L.TileLayer.WMS.extend({
         b[2]+config.offsetX,
         b[3]+config.offsetY
       ].join(',');
-
     });
   }
 });
 
-/* CADASTRAL BOUNDARIES */
-
 function applyWms() {
-
   if(wmsLayer)map.removeLayer(wmsLayer);
 
   wmsLayer=null;
 
   if(config.wmsOn&&config.wmsUrl&&config.wmsName) {
-
     wmsLayer=new ShiftWMS(config.wmsUrl,{
-
       layers:config.wmsName,
       format:'image/png',
       transparent:true,
       opacity:config.opacity,
       version:'1.1.1',
       maxZoom:20
-
     });
 
     wmsLayer.addTo(map);
 
     const style=()=>{
-
       const c=wmsLayer&&wmsLayer.getContainer();
 
       if(!c)return;
@@ -891,10 +876,7 @@ map.on('zoomend',()=>{
   map.invalidateSize();
 });
 
-/* ALIGNMENT */
-
 function startAlignment() {
-
   if(!wmsLayer) {
     toast('Enable cadastral boundaries in Layers first');
     return false;
@@ -915,7 +897,6 @@ function startAlignment() {
 }
 
 function finishAlignment(saveIt) {
-
   alignMode=false;
   alignDrag=null;
 
@@ -941,7 +922,6 @@ function finishAlignment(saveIt) {
 const mapEl=map.getContainer();
 
 mapEl.addEventListener('pointerdown',e=>{
-
   if(!alignMode||!wmsLayer||e.target.closest('.leaflet-control'))return;
 
   alignDrag={
@@ -955,7 +935,6 @@ mapEl.addEventListener('pointerdown',e=>{
 });
 
 mapEl.addEventListener('pointermove',e=>{
-
   if(!alignDrag)return;
 
   const c=wmsLayer&&wmsLayer.getContainer();
@@ -969,7 +948,6 @@ mapEl.addEventListener('pointermove',e=>{
 });
 
 mapEl.addEventListener('pointerup',e=>{
-
   if(!alignDrag)return;
 
   const dx=e.clientX-alignDrag.x;
@@ -1018,10 +996,7 @@ $('resetAlign').onclick=()=>{
   toast('Alignment offset reset');
 };
 
-/* TOOLS */
-
 function setTool(v) {
-
   if(alignMode&&v!=='align')finishAlignment(false);
 
   tool=v;
@@ -1067,7 +1042,6 @@ document.querySelectorAll('[data-tool]').forEach(b=>{
 });
 
 map.on('click',e=>{
-
   if(tool==='pin'&&pinPlacement) {
     createPin(e.latlng);
     return;
@@ -1076,17 +1050,13 @@ map.on('click',e=>{
   if(tool==='distance'||tool==='area') {
     addPoint(e.latlng);
   }
-
 });
 
 $('pencil').onclick=()=>{
   $('toolPanel').classList.toggle('open');
 };
 
-/* PINS */
-
 function createPin(ll) {
-
   const label=prompt('Survey number / pin label:','');
 
   if(label===null)return;
@@ -1114,7 +1084,6 @@ function createPin(ll) {
 }
 
 $('gpsPin').onclick=()=>{
-
   if(!me) {
     toast('GPS not ready. Check location permission.');
     return;
@@ -1124,7 +1093,6 @@ $('gpsPin').onclick=()=>{
 };
 
 $('addMapPin').onclick=()=>{
-
   pinPlacement=!pinPlacement;
 
   $('addMapPin').classList.toggle('active',pinPlacement);
@@ -1139,7 +1107,6 @@ $('addMapPin').onclick=()=>{
 };
 
 $('undoPin').onclick=()=>{
-
   if(!pins.length) {
     toast('No pins to remove');
     return;
@@ -1158,9 +1125,7 @@ $('undoPin').onclick=()=>{
 };
 
 $('clearPins').onclick=()=>{
-
   if(confirm('Delete ALL saved pins from this device? This cannot be undone.')) {
-
     pins=[];
     liveAnchorId=null;
 
@@ -1172,20 +1137,16 @@ $('clearPins').onclick=()=>{
 };
 
 function drawPins() {
-
   pinLayer.clearLayers();
 
   pins.forEach(p=>{
-
     L.marker([p.lat,p.lng],{
-
       icon:L.divIcon({
         className:'',
         html:'<div class="pin-dot"></div>',
         iconSize:[17,17],
         iconAnchor:[8,8]
       })
-
     })
     .bindTooltip(esc(p.label),{
       permanent:true,
@@ -1194,7 +1155,6 @@ function drawPins() {
       className:'pin-label'
     })
     .addTo(pinLayer);
-
   });
 
   $('pinManager').textContent='☷ Pins ('+pins.length+')';
@@ -1204,10 +1164,7 @@ function drawPins() {
 
 drawPins();
 
-/* DISTANCE AND AREA */
-
 function addPoint(ll) {
-
   points.push({
     lat:ll.lat,
     lng:ll.lng
@@ -1221,7 +1178,6 @@ function addPoint(ll) {
 }
 
 function undo() {
-
   if(points.length) {
     redoStack.push(points.pop());
     redraw();
@@ -1230,7 +1186,6 @@ function undo() {
 }
 
 function redo() {
-
   if(redoStack.length) {
     points.push(redoStack.pop());
     redraw();
@@ -1239,38 +1194,28 @@ function redo() {
 }
 
 function redraw() {
-
   measureLayer.clearLayers();
 
   points.forEach((p,i)=>{
-
     L.marker([p.lat,p.lng],{
-
       icon:L.divIcon({
         className:'',
         html:'<div class="vertex"></div>',
         iconSize:[18,18],
         iconAnchor:[9,9]
       }),
-
       draggable:true
-
     })
-
     .on('drag',e=>{
       const q=e.target.getLatLng();
       points[i]={lat:q.lat,lng:q.lng};
       render();
     })
-
     .on('dragend',()=>redraw())
-
     .addTo(measureLayer);
-
   });
 
   if(points.length>1) {
-
     const line=L.polyline(
       points.map(p=>[p.lat,p.lng]),
       {
@@ -1281,7 +1226,6 @@ function redraw() {
     ).addTo(measureLayer);
 
     if(tool==='area'&&points.length>2&&finished) {
-
       line.addLatLng([points[0].lat,points[0].lng]);
 
       L.polygon(
@@ -1293,7 +1237,6 @@ function redraw() {
           fillOpacity:.16
         }
       ).addTo(measureLayer);
-
     }
   }
 
@@ -1302,7 +1245,6 @@ function redraw() {
     :Math.max(0,points.length-1);
 
   for(let i=0;i<count;i++) {
-
     const a=points[i];
     const b=points[(i+1)%points.length];
 
@@ -1312,43 +1254,30 @@ function redraw() {
     ];
 
     L.marker(mid,{
-
       interactive:false,
-
       icon:L.divIcon({
         className:'',
-        html:'<span class="measure-label">'+
-          fmtM(distance(a,b))+
-          '</span>',
+        html:'<span class="measure-label">'+fmtM(distance(a,b))+'</span>',
         iconSize:[0,0]
       })
-
     }).addTo(measureLayer);
   }
 }
 
 function render() {
-
   let metric='Pan / Navigate';
   let detail='Map movement only · no accidental pins';
 
   if(tool==='pin') {
-
     metric='Pins: '+pins.length;
-
     detail=pinPlacement
       ?'Tap map to add pins'
       :'Choose GPS Pin or Add Pin on Map';
-
   } else if(tool==='distance'||tool==='area') {
-
     if(!points.length) {
-
-      metric=tool==='distance'?'0.00 m':'0.00 cents';
+      metric=tool==='distance'?'0.00 m (0)':'0.00 cents';
       detail='Tap map or Add GPS Point';
-
     } else {
-
       let total=0;
       let sides=[];
 
@@ -1357,26 +1286,17 @@ function render() {
         :points.length-1;
 
       for(let i=0;i<n;i++) {
-
         const d=distance(points[i],points[(i+1)%points.length]);
-
         total+=d;
         sides.push('S'+(i+1)+' '+fmtM(d));
-
       }
 
       if(tool==='distance') {
-
         metric=fmtM(total);
-
         detail=points.length+' points · '+sides.join(' · ');
-
       } else {
-
         const a=areaM2(points);
-
         metric=(a/40.468564).toFixed(2)+' cents';
-
         detail=
           a.toFixed(1)+' m² · '+
           (a/10000).toFixed(4)+' ha · '+
@@ -1384,12 +1304,9 @@ function render() {
           sides.join(' · ');
       }
     }
-
   } else if(tool==='align') {
-
     metric='Alignment mode';
     detail='Drag map to shift cadastral overlay';
-
   }
 
   $('miniMetric').textContent=metric;
@@ -1399,7 +1316,6 @@ function render() {
 }
 
 function updateMini() {
-
   const z='z'+map.getZoom();
 
   $('miniGps').textContent=me
@@ -1409,14 +1325,10 @@ function updateMini() {
   const anchor=pins.find(p=>p.id===liveAnchorId)||pins[pins.length-1];
 
   if(me&&anchor) {
-
     $('liveDistance').textContent=
       'From '+anchor.label+': '+fmtM(distance(anchor,me));
-
   } else {
-
     $('liveDistance').textContent='';
-
   }
 }
 
@@ -1424,7 +1336,6 @@ $('undoPoint').onclick=undo;
 $('redoPoint').onclick=redo;
 
 $('clearMeasure').onclick=()=>{
-
   points=[];
   redoStack=[];
   finished=false;
@@ -1436,26 +1347,17 @@ $('clearMeasure').onclick=()=>{
 };
 
 $('finishMeasure').onclick=()=>{
-
   if(tool==='area'&&points.length>=3) {
-
     finished=true;
     redraw();
     render();
-
     toast('Area closed');
-
   } else {
-
     toast('Area needs at least three points');
-
   }
 };
 
-/* GPS */
-
 $('gpsAdd').onclick=()=>{
-
   if(!me) {
     toast('Waiting for GPS location. Check location permission.');
     return;
@@ -1474,13 +1376,10 @@ $('center').onclick=()=>{
 };
 
 function startGPS() {
-
   if(gpsStarted)return;
-
   gpsStarted=true;
 
   if(!navigator.geolocation) {
-
     $('miniGps').textContent='GPS not supported by browser';
     return;
   }
@@ -1488,9 +1387,7 @@ function startGPS() {
   $('miniGps').textContent='Requesting GPS permission...';
 
   gpsWatchId=navigator.geolocation.watchPosition(
-
     position=>{
-
       me=L.latLng(
         position.coords.latitude,
         position.coords.longitude
@@ -1499,34 +1396,25 @@ function startGPS() {
       const accuracy=position.coords.accuracy;
 
       if(!meMarker) {
-
         meMarker=L.circleMarker(me,{
-
           radius:8,
           color:'#fff',
           weight:3,
           fillColor:'#2563eb',
           fillOpacity:1
-
         }).addTo(map);
 
         accuracyCircle=L.circle(me,{
-
           radius:accuracy,
           color:'#2563eb',
           weight:1,
           fillOpacity:.06
-
         }).addTo(map);
-
       } else {
-
         meMarker.setLatLng(me);
-
         accuracyCircle
           .setLatLng(me)
           .setRadius(accuracy);
-
       }
 
       $('miniGps').textContent=
@@ -1535,24 +1423,17 @@ function startGPS() {
         ' · Accuracy ±'+Math.round(accuracy)+'m';
 
       if(!map._gotFirstFix) {
-
         map.setView(me,18);
         map._gotFirstFix=true;
-
       }
 
       updateMini();
-
     },
-
     error=>{
-
       const messages={
-
         1:'Location denied · Allow location access',
         2:'GPS unavailable · Check device location',
         3:'GPS timeout · Retrying'
-
       };
 
       $('miniGps').textContent=
@@ -1561,28 +1442,18 @@ function startGPS() {
       if(error.code===1) {
         toast('Allow location access in browser settings');
       }
-
     },
-
     {
-
       enableHighAccuracy:true,
       maximumAge:0,
       timeout:20000
-
     }
-
   );
 }
 
-/* START GPS AFTER MAP INITIALIZATION */
-
 startGPS();
 
-/* LAYERS AND SETTINGS */
-
 $('layers').onclick=()=>{
-
   $('base').value=config.base;
   $('wmsOn').checked=config.wmsOn;
   $('wmsUrl').value=config.wmsUrl;
@@ -1612,7 +1483,6 @@ $('opacity').oninput=e=>{
 };
 
 $('applySettings').onclick=()=>{
-
   config={
     ...config,
     base:$('base').value,
@@ -1635,7 +1505,6 @@ $('applySettings').onclick=()=>{
 };
 
 $('resetOffset').onclick=()=>{
-
   config.offsetX=0;
   config.offsetY=0;
 
@@ -1645,345 +1514,179 @@ $('resetOffset').onclick=()=>{
   toast('Boundary alignment reset');
 };
 
-/* KML IMPORT */
+/* DIALOG CLOSE HANDLERS */
 
-$('kmlImport').addEventListener('change',e=>{
-
-  const file=e.target.files&&e.target.files[0];
-
-  if(!file)return;
-
-  const reader=new FileReader();
-
-  reader.onload=()=>{
-
-    try {
-
-      const xml=new DOMParser().parseFromString(
-        reader.result,
-        'application/xml'
-      );
-
-      if(xml.querySelector('parsererror')) {
-        throw new Error('Invalid KML');
-      }
-
-      let added=0;
-
-      xml.querySelectorAll('Placemark').forEach(pm=>{
-
-        const label=(pm.querySelector('name')?.textContent||'Imported pin').trim();
-
-        const point=pm.querySelector('Point coordinates');
-
-        if(point) {
-
-          const vals=point.textContent.trim().split(/[\s,]+/).map(Number);
-
-          if(vals.length>=2&&Number.isFinite(vals[0])&&Number.isFinite(vals[1])) {
-
-            pins.push({
-
-              id:Date.now()+Math.random(),
-              label,
-              note:'Imported from KML',
-              lng:vals[0],
-              lat:vals[1],
-              created:new Date().toISOString()
-
-            });
-
-            added++;
-          }
-        }
-
-        const coords=pm.querySelector(
-          'Polygon outerBoundaryIs coordinates, LineString coordinates'
-        );
-
-        if(coords) {
-
-          const arr=coords.textContent.trim()
-            .split(/\s+/)
-            .map(v=>v.split(',').map(Number))
-            .filter(v=>v.length>=2&&Number.isFinite(v[0])&&Number.isFinite(v[1]))
-            .map(v=>[v[1],v[0]]);
-
-          if(arr.length>1) {
-
-            const layer=pm.querySelector('Polygon')
-              ?L.polygon(arr,{color:'#f59e0b',weight:3,fillOpacity:.08})
-              :L.polyline(arr,{color:'#f59e0b',weight:3});
-
-            layer.bindTooltip(label).addTo(importedLayer);
-
-          }
-        }
-
-      });
-
-      save();
-      drawPins();
-
-      if(importedLayer.getLayers().length) {
-        map.fitBounds(importedLayer.getBounds().pad(.12));
-      }
-
-      toast('KML imported · '+added+' pin(s) added');
-
-    } catch(err) {
-
-      toast('Could not read this KML file');
-
-    }
-  };
-
-  reader.readAsText(file);
-  e.target.value='';
-});
-
-/* PIN MANAGER */
-
-$('pinManager').onclick=()=>{
-
-  const list=$('pinList');
-
-  list.replaceChildren();
-
-  if(!pins.length) {
-    list.textContent='No pins saved yet.';
-  }
-
-  pins.forEach(p=>{
-
-    const row=document.createElement('div');
-    row.className='pinrow';
-
-    const info=document.createElement('div');
-
-    info.innerHTML=
-      '<b>'+esc(p.label)+'</b>'+
-      '<small>'+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+
-      (p.note?' · '+esc(p.note):'')+'</small>';
-
-    const controls=document.createElement('div');
-
-    const go=document.createElement('button');
-    go.textContent='View';
-
-    go.onclick=()=>{
-      map.setView([p.lat,p.lng],19);
-      $('pinsDialog').close();
-    };
-
-    const del=document.createElement('button');
-    del.textContent='Delete';
-
-    del.onclick=()=>{
-
-      if(confirm('Delete '+p.label+'?')) {
-
-        pins=pins.filter(x=>x.id!==p.id);
-
-        if(liveAnchorId===p.id) {
-          liveAnchorId=pins.length?pins[pins.length-1].id:null;
-        }
-
-        save();
-        drawPins();
-        $('pinManager').click();
-
-      }
-    };
-
-    controls.append(go,del);
-    row.append(info,controls);
-    list.append(row);
-
+document.querySelectorAll('[data-close]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const dlg=$(btn.dataset.close);
+    if(dlg&&typeof dlg.close==='function')dlg.close();
   });
-
-  $('pinsDialog').showModal();
-};
-
-document.querySelectorAll('[data-close]').forEach(b=>{
-  b.onclick=()=>$(b.dataset.close).close();
 });
 
-$('help').onclick=()=>{
-  $('helpDialog').showModal();
-};
+/* PINS MANAGER */
 
-/* EXPORT */
-
-function csvEscape(v) {
-  return '"'+String(v??'').replace(/"/g,'""')+'"';
-}
-
-function download(name,data,type) {
-
-  const blob=new Blob([data],{type});
-  const url=URL.createObjectURL(blob);
-
-  const a=document.createElement('a');
-  a.href=url;
-  a.download=name;
-  a.click();
-
-  setTimeout(()=>URL.revokeObjectURL(url),1500);
-}
-
-function exportCSV() {
-
-  const rows=[
-    ['label','notes','latitude','longitude','created'],
-    ...pins.map(p=>[p.label,p.note,p.lat,p.lng,p.created])
-  ];
-
-  download(
-    'survey-pins-'+new Date().toISOString().slice(0,10)+'.csv',
-    rows.map(r=>r.map(csvEscape).join(',')).join('\n'),
-    'text/csv'
-  );
-}
-
-function exportGeoJSON() {
-
-  const features=pins.map(p=>({
-
-    type:'Feature',
-
-    properties:{
-      label:p.label,
-      notes:p.note,
-      created:p.created
-    },
-
-    geometry:{
-      type:'Point',
-      coordinates:[p.lng,p.lat]
-    }
-
-  }));
-
-  if(points.length) {
-
-    const coords=points.map(p=>[p.lng,p.lat]);
-
-    features.push({
-
-      type:'Feature',
-
-      properties:{
-        name:'Current measurement',
-        tool,
-        area_m2:tool==='area'?areaM2(points):null
-      },
-
-      geometry:tool==='area'&&points.length>2
-        ?{type:'Polygon',coordinates:[[...coords,coords[0]]]}
-        :{type:'LineString',coordinates:coords}
-
-    });
-  }
-
-  download(
-    'plot-survey.geojson',
-    JSON.stringify({type:'FeatureCollection',features},null,2),
-    'application/geo+json'
-  );
-}
-
-function exportKML() {
-
-  let placemarks=pins.map(p=>
-
-    '<Placemark>'+
-    '<name>'+esc(p.label)+'</name>'+
-    '<description>'+esc(p.note||'')+'</description>'+
-    '<Point><coordinates>'+p.lng+','+p.lat+',0</coordinates></Point>'+
-    '</Placemark>'
-
-  ).join('');
-
-  if(points.length>1) {
-
-    const coords=points.map(p=>p.lng+','+p.lat+',0');
-
-    if(tool==='area'&&points.length>2) {
-      coords.push(coords[0]);
-    }
-
-    placemarks+=
-      '<Placemark><name>Current '+tool+'</name>'+
-      (tool==='area'&&points.length>2
-        ?'<Polygon><outerBoundaryIs><LinearRing><coordinates>'+
-          coords.join(' ')+
-          '</coordinates></LinearRing></outerBoundaryIs></Polygon>'
-        :'<LineString><coordinates>'+
-          coords.join(' ')+
-          '</coordinates></LineString>')+
-      '</Placemark>';
-  }
-
-  download(
-    'plot-survey.kml',
-    '<?xml version="1.0" encoding="UTF-8"?>'+
-    '<kml xmlns="http://www.opengis.net/kml/2.2">'+
-    '<Document>'+placemarks+'</Document></kml>',
-    'application/vnd.google-earth.kml+xml'
-  );
-}
-
-$('export').onclick=()=>{
-
-  if(!pins.length&&!points.length) {
-    toast('Add a pin or measurement before exporting');
+function renderPinList() {
+  const list=$('pinList');
+  if(!pins.length) {
+    list.innerHTML='<p class="panel-hint">No pins saved yet.</p>';
     return;
   }
 
-  const choice=prompt(
-    'Export format: CSV, KML or GeoJSON',
-    'KML'
-  );
+  list.innerHTML=pins.map((p,idx)=>(
+    '<div class="pinrow">'+
+      '<div>'+
+        '<b>'+esc(p.label)+'</b>'+
+        '<small>'+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+(p.note?' · '+esc(p.note):'')+'</small>'+
+      '</div>'+
+      '<button type="button" data-del="'+idx+'">Delete</button>'+
+    '</div>'
+  )).join('');
 
-  if(!choice)return;
+  list.querySelectorAll('[data-del]').forEach(b=>{
+    b.onclick=()=>{
+      const i=+b.dataset.del;
+      const removed=pins.splice(i,1)[0];
+      if(removed&&liveAnchorId===removed.id) {
+        liveAnchorId=pins.length?pins[pins.length-1].id:null;
+      }
+      save();
+      drawPins();
+      renderPinList();
+    };
+  });
+}
 
-  const f=choice.trim().toLowerCase();
-
-  if(f==='csv')exportCSV();
-  else if(f==='kml')exportKML();
-  else if(f==='geojson'||f==='json')exportGeoJSON();
-  else toast('Choose CSV, KML or GeoJSON');
+$('pinManager').onclick=()=>{
+  renderPinList();
+  $('pinsDialog').showModal();
 };
 
-$('exportMeasure').onclick=()=>$('export').click();
-$('exportPins').onclick=exportCSV;
+$('help').onclick=()=>$('helpDialog').showModal();
 
-/* INITIALIZATION */
+/* KML IMPORT */
 
-setTool('pan');
+$('kmlImport').onchange=e=>{
+  const file=e.target.files&&e.target.files[0];
+  if(!file)return;
+
+  const reader=new FileReader();
+  reader.onload=()=>{
+    importedLayer.clearLayers();
+    const doc=new DOMParser().parseFromString(reader.result,'text/xml');
+    const parseCoords=txt=>txt.trim().split(/\s+/).map(pair=>{
+      const [lng,lat]=pair.split(',').map(Number);
+      return [lat,lng];
+    }).filter(pt=>!Number.isNaN(pt[0])&&!Number.isNaN(pt[1]));
+
+    const bounds=[];
+    doc.querySelectorAll('Placemark').forEach(pm=>{
+      const name=(pm.querySelector('name')&&pm.querySelector('name').textContent||'').trim();
+      pm.querySelectorAll('Polygon outerBoundaryIs coordinates').forEach(c=>{
+        const ll=parseCoords(c.textContent);
+        if(ll.length>=3){
+          L.polygon(ll,{color:'#2563eb',weight:3,fillOpacity:.12})
+            .bindTooltip(esc(name||('Plot')),{sticky:true})
+            .addTo(importedLayer);
+          bounds.push(...ll);
+        }
+      });
+      pm.querySelectorAll('LineString coordinates').forEach(c=>{
+        const ll=parseCoords(c.textContent);
+        if(ll.length>=2){
+          L.polyline(ll,{color:'#2563eb',weight:3}).addTo(importedLayer);
+          bounds.push(...ll);
+        }
+      });
+      pm.querySelectorAll('Point coordinates').forEach(c=>{
+        const ll=parseCoords(c.textContent);
+        if(ll[0]){
+          L.circleMarker(ll[0],{radius:6,color:'#fff',weight:2,fillColor:'#2563eb',fillOpacity:1})
+            .bindTooltip(esc(name||'Point'))
+            .addTo(importedLayer);
+          bounds.push(ll[0]);
+        }
+      });
+    });
+
+    if(bounds.length)map.fitBounds(bounds);
+    $('settings').close();
+    toast('KML imported');
+  };
+  reader.readAsText(file);
+  e.target.value='';
+};
+
+/* EXPORT DATA */
+
+async function shareOrDownload(files,title) {
+  if(!files.length){
+    toast('Nothing to export yet');
+    return;
+  }
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){
+      await navigator.share({files,title});
+      return;
+    }
+  }catch(err){
+    if(err&&err.name==='AbortError')return;
+  }
+  files.forEach(f=>{
+    const url=URL.createObjectURL(f);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=f.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  });
+  toast('Exported '+files.length+' file(s)');
+}
+
+function buildExportFiles() {
+  const day=new Date().toISOString().slice(0,10);
+  const files=[];
+
+  if(pins.length){
+    const csvHeader='label,note,lat,lng,created\n';
+    const csvRows=pins.map(p=>[p.label,p.note,p.lat,p.lng,p.created]
+      .map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    files.push(new File([csvHeader+csvRows],'survey-pins-'+day+'.csv',{type:'text/csv'}));
+
+    const kmlPins=pins.map(p=>
+      '<Placemark><name>'+esc(p.label)+'</name><description>'+esc(p.note||'')+
+      '</description><Point><coordinates>'+p.lng+','+p.lat+',0</coordinates></Point></Placemark>'
+    ).join('');
+    files.push(new File([
+      '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+
+      kmlPins+'</Document></kml>'
+    ],'survey-pins-'+day+'.kml',{type:'application/vnd.google-earth.kml+xml'}));
+  }
+
+  if(points.length>=2){
+    const ring=points.concat(tool==='area'&&points.length>=3?[points[0]]:[])
+      .map(p=>p.lng+','+p.lat+',0').join(' ');
+    const geom=tool==='area'&&points.length>=3
+      ?'<Polygon><outerBoundaryIs><LinearRing><coordinates>'+ring+'</coordinates></LinearRing></outerBoundaryIs></Polygon>'
+      :'<LineString><coordinates>'+ring+'</coordinates></LineString>';
+    files.push(new File([
+      '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>'+
+      esc(tool==='area'?'Measured Area':'Measured Distance')+'</name>'+geom+'</Placemark></Document></kml>'
+    ],'measurement-'+day+'.kml',{type:'application/vnd.google-earth.kml+xml'}));
+  }
+
+  return files;
+}
+
+$('export').onclick=()=>shareOrDownload(buildExportFiles(),'Plot Survey Export');
+$('exportMeasure').onclick=()=>shareOrDownload(buildExportFiles(),'Measurement Export');
+$('exportPins').onclick=()=>shareOrDownload(buildExportFiles(),'Saved Pins Export');
+
+render();
 updateMini();
 
-setTimeout(()=>{
-  map.invalidateSize();
-},500);
-
-window.addEventListener('resize',()=>{
-  map.invalidateSize();
-});
-
 })();
-}).catch(error=>{
-
-  const status=document.getElementById('mapStatus');
-
-  status.textContent=
-    'Map library could not load. Check internet connection and reload.';
-
-  status.style.display='block';
-
-  console.error(error);
-
 });
 </script>
 
