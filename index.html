@@ -46,7 +46,7 @@ window.leafletReady = new Promise((resolve, reject) => {
 
 * {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 
-html,body,#map {
+html,body {
   height:100%;
   width:100%;
   margin:0;
@@ -59,9 +59,15 @@ body {
   background:#e2e8f0;
 }
 
+/* Oversized so rotating at any angle never reveals side gaps */
 #map {
   position:absolute;
-  inset:0;
+  left:50%;
+  top:50%;
+  width:160vmax;
+  height:160vmax;
+  margin-left:-80vmax;
+  margin-top:-80vmax;
   background:#e2e8f0;
   transform-origin:50% 50%;
   will-change:transform;
@@ -397,78 +403,31 @@ select,button,input {font:inherit}
   box-shadow:0 1px 7px #0008;
 }
 
-/* PERSON LOCATION MARKER FACING PHONE TOP DIRECTION */
-.person-wrap {
-  position:relative;
-  width:52px;
-  height:52px;
+/* ARROW-ONLY LOCATION MARKER */
+.dir-arrow-wrap {
+  width:42px;
+  height:42px;
   display:grid;
   place-items:center;
   pointer-events:none;
 }
 
-.person-rotator {
-  position:relative;
-  width:52px;
-  height:52px;
+.dir-arrow-rotator {
+  width:42px;
+  height:42px;
   display:grid;
   place-items:center;
   transform-origin:50% 50%;
-  transition:transform 140ms ease-out;
+  transition:transform 180ms ease-out;
 }
 
-.person-beam {
-  position:absolute;
-  top:2px;
-  left:50%;
-  width:30px;
-  height:22px;
-  transform:translateX(-50%);
-  background:radial-gradient(ellipse at 50% 100%, rgba(37,99,235,.34) 0%, rgba(37,99,235,0) 75%);
-  clip-path:polygon(50% 0%, 100% 100%, 0% 100%);
-}
-
-.person-top-arrow {
-  position:absolute;
-  top:2px;
-  left:50%;
+.dir-arrow {
   width:0;
   height:0;
-  transform:translateX(-50%);
-  border-left:6px solid transparent;
-  border-right:6px solid transparent;
-  border-bottom:10px solid #1d4ed8;
-  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));
-}
-
-.person-figure {
-  position:relative;
-  width:24px;
-  height:24px;
-  margin-top:6px;
-  display:grid;
-  place-items:center;
-  filter:drop-shadow(0 2px 4px rgba(15,23,42,.55));
-}
-
-.person-shoulders {
-  position:absolute;
-  bottom:1px;
-  width:22px;
-  height:10px;
-  border-radius:10px 10px 6px 6px;
-  background:#2563eb;
-  border:2px solid #fff;
-}
-
-.person-head {
-  position:absolute;
-  top:2px;
-  width:11px;
-  height:11px;
-  border-radius:50%;
-  background:#1e40af;
-  border:2px solid #fff;
+  border-left:10px solid transparent;
+  border-right:10px solid transparent;
+  border-bottom:24px solid #2563eb;
+  filter:drop-shadow(0 0 2px #fff) drop-shadow(0 2px 4px rgba(0,0,0,.55));
 }
 
 .vertex {
@@ -882,7 +841,7 @@ dialog h2 {
   <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
   <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
   <p><b>Area:</b> Tap at least three corners, then tap near the first green dot (or Finish Area) to close and view area.</p>
-  <p><b>GPS & Heading:</b> Allow location access over HTTPS. The person marker faces the top direction of your phone.</p>
+  <p><b>GPS & Heading:</b> Allow location access over HTTPS. The arrow points in the direction your phone top faces.</p>
   <p><b>Rotate & North:</b> Twist two fingers to rotate the map; tap ↑N to align back to North.</p>
   <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
   <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Save.</p>
@@ -1085,11 +1044,10 @@ function areaM2(arr) {
 const mapEl=map.getContainer();
 
 function syncMarkerRotations() {
-  // Person's geographic facing on the rotated map = geographic heading + mapBearing
-  const personScreenDeg = ((smoothedHeading ?? 0) + mapBearing) % 360;
-  const rotator = document.getElementById('personRotator');
+  const arrowDeg = (((smoothedHeading ?? 0) + mapBearing) % 360 + 360) % 360;
+  const rotator = document.getElementById('dirArrowRotator');
   if (rotator) {
-    rotator.style.transform = 'rotate(' + personScreenDeg.toFixed(1) + 'deg)';
+    rotator.style.transform = 'rotate(' + arrowDeg.toFixed(1) + 'deg)';
   }
 
   // Keep pin labels readable when map rotates
@@ -2403,21 +2361,13 @@ $('cadSurvey').addEventListener('keydown',e=>{
   if(e.key==='Enter')cadastralSearch();
 });
 
-/* ================= GPS & SMOOTHED PERSON MARKER ================= */
+/* ================= GPS & SMOOTHED ARROW MARKER ================= */
 
-function personIconHtml() {
-  const deg = typeof smoothedHeading === 'number' && !Number.isNaN(smoothedHeading)
-    ? ((smoothedHeading + mapBearing) % 360 + 360) % 360
-    : ((mapBearing % 360) + 360) % 360;
-
-  return '<div class="person-wrap">' +
-    '<div class="person-rotator" id="personRotator" style="transform:rotate(' + deg.toFixed(1) + 'deg);">' +
-      '<div class="person-beam"></div>' +
-      '<div class="person-top-arrow"></div>' +
-      '<div class="person-figure">' +
-        '<div class="person-shoulders"></div>' +
-        '<div class="person-head"></div>' +
-      '</div>' +
+function dirArrowIconHtml() {
+  const deg = (((smoothedHeading ?? 0) + mapBearing) % 360 + 360) % 360;
+  return '<div class="dir-arrow-wrap">' +
+    '<div class="dir-arrow-rotator" id="dirArrowRotator" style="transform:rotate(' + deg.toFixed(1) + 'deg);">' +
+      '<div class="dir-arrow"></div>' +
     '</div>' +
   '</div>';
 }
@@ -2431,9 +2381,9 @@ function applyHeadingRotation(rawDeg) {
     smoothedHeading = normalized;
   } else {
     const diff = shortestAngleDiff(smoothedHeading, normalized);
-    // Ignore tiny sensor flutter under 2.2 degrees, then lag smoothly (alpha = 0.16)
-    if (Math.abs(diff) < 2.2) return;
-    smoothedHeading = ((smoothedHeading + diff * 0.16) % 360 + 360) % 360;
+    // Ignore tiny sensor flutter under 2.5 degrees, then lag smoothly (alpha = 0.14)
+    if (Math.abs(diff) < 2.5) return;
+    smoothedHeading = ((smoothedHeading + diff * 0.14) % 360 + 360) % 360;
   }
 
   syncMarkerRotations();
@@ -2529,9 +2479,9 @@ function startGPS() {
           zIndexOffset:900,
           icon:L.divIcon({
             className:'',
-            html:personIconHtml(),
-            iconSize:[52,52],
-            iconAnchor:[26,26]
+            html:dirArrowIconHtml(),
+            iconSize:[42,42],
+            iconAnchor:[21,21]
           })
         }).addTo(map);
 
