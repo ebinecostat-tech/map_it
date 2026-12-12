@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mapit-v2';
+const CACHE_NAME = 'mapit-v3';
 const ASSETS = [
   '/map_it/',
   '/map_it/index.html',
