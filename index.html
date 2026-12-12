@@ -9,7 +9,6 @@
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 
-
 <script>
 /* Load Leaflet with automatic CDN fallback */
 window.leafletReady = new Promise((resolve, reject) => {
@@ -64,6 +63,8 @@ body {
   position:absolute;
   inset:0;
   background:#e2e8f0;
+  transform-origin:50% 50%;
+  will-change:transform;
 }
 
 select,button,input {font:inherit}
@@ -396,37 +397,78 @@ select,button,input {font:inherit}
   box-shadow:0 1px 7px #0008;
 }
 
-.gps-wrap {
+/* PERSON LOCATION MARKER FACING PHONE TOP DIRECTION */
+.person-wrap {
   position:relative;
-  width:44px;
-  height:44px;
+  width:52px;
+  height:52px;
   display:grid;
   place-items:center;
-}
-
-.gps-arrow {
-  position:absolute;
-  width:0;
-  height:0;
-  top:1px;
-  left:50%;
-  transform:translateX(-50%);
-  transform-origin:50% 21px;
-  border-left:7px solid transparent;
-  border-right:7px solid transparent;
-  border-bottom:13px solid #1d4ed8;
-  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));
   pointer-events:none;
 }
 
-.gps-core {
+.person-rotator {
   position:relative;
-  width:16px;
-  height:16px;
-  border-radius:50%;
+  width:52px;
+  height:52px;
+  display:grid;
+  place-items:center;
+  transform-origin:50% 50%;
+  transition:transform 140ms ease-out;
+}
+
+.person-beam {
+  position:absolute;
+  top:2px;
+  left:50%;
+  width:30px;
+  height:22px;
+  transform:translateX(-50%);
+  background:radial-gradient(ellipse at 50% 100%, rgba(37,99,235,.34) 0%, rgba(37,99,235,0) 75%);
+  clip-path:polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+.person-top-arrow {
+  position:absolute;
+  top:2px;
+  left:50%;
+  width:0;
+  height:0;
+  transform:translateX(-50%);
+  border-left:6px solid transparent;
+  border-right:6px solid transparent;
+  border-bottom:10px solid #1d4ed8;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));
+}
+
+.person-figure {
+  position:relative;
+  width:24px;
+  height:24px;
+  margin-top:6px;
+  display:grid;
+  place-items:center;
+  filter:drop-shadow(0 2px 4px rgba(15,23,42,.55));
+}
+
+.person-shoulders {
+  position:absolute;
+  bottom:1px;
+  width:22px;
+  height:10px;
+  border-radius:10px 10px 6px 6px;
   background:#2563eb;
-  border:3px solid #fff;
-  box-shadow:0 1px 7px #0008;
+  border:2px solid #fff;
+}
+
+.person-head {
+  position:absolute;
+  top:2px;
+  width:11px;
+  height:11px;
+  border-radius:50%;
+  background:#1e40af;
+  border:2px solid #fff;
 }
 
 .vertex {
@@ -840,8 +882,8 @@ dialog h2 {
   <p><b>Pin:</b> Choose Pin, then GPS Pin or Add Pin on Map.</p>
   <p><b>Distance:</b> Tap each corner in sequence. Undo and redo are available.</p>
   <p><b>Area:</b> Tap at least three corners, then tap near the first green dot (or Finish Area) to close and view area.</p>
-  <p><b>GPS & Heading:</b> Allow location access over HTTPS. The blue arrow on your location dot shows facing direction.</p>
-  <p><b>North button:</b> Tap ↑N to align the map back to North.</p>
+  <p><b>GPS & Heading:</b> Allow location access over HTTPS. The person marker faces the top direction of your phone.</p>
+  <p><b>Rotate & North:</b> Twist two fingers to rotate the map; tap ↑N to align back to North.</p>
   <p><b>Live distance:</b> The app displays distance from your last saved pin as GPS moves.</p>
   <p><b>Alignment:</b> Choose Alignment, drag the map to shift the cadastral overlay, then Save.</p>
   <p><b>Export:</b> CSV or KML.</p>
@@ -903,8 +945,17 @@ let meMarker=null;
 let accuracyCircle=null;
 let gpsWatchId=null;
 let gpsStarted=false;
+
+// Smoothed compass heading in degrees clockwise from true North (0=N, 90=E, 180=S, 270=W)
 let headingDeg=null;
+let smoothedHeading=null;
 let compassStarted=false;
+
+// Map twist rotation in degrees clockwise
+let mapBearing=0;
+let twistStartAngle=null;
+let twistStartBearing=0;
+let isTwisting=false;
 
 let pinPlacement=false;
 let alignMode=false;
@@ -1029,26 +1080,83 @@ function areaM2(arr) {
   return Math.abs(sum)/2;
 }
 
-/* ================= NORTH ALIGNMENT BUTTON ================= */
+/* ================= TWO-FINGER MAP ROTATION & NORTH BUTTON ================= */
+
+const mapEl=map.getContainer();
+
+function syncMarkerRotations() {
+  // Person's geographic facing on the rotated map = geographic heading + mapBearing
+  const personScreenDeg = ((smoothedHeading ?? 0) + mapBearing) % 360;
+  const rotator = document.getElementById('personRotator');
+  if (rotator) {
+    rotator.style.transform = 'rotate(' + personScreenDeg.toFixed(1) + 'deg)';
+  }
+
+  // Keep pin labels readable when map rotates
+  mapEl.querySelectorAll('.leaflet-tooltip').forEach(tip => {
+    tip.style.transform = mapBearing ? 'rotate(' + (-mapBearing) + 'deg)' : '';
+  });
+}
+
+function setMapBearing(deg) {
+  mapBearing = ((deg % 360) + 360) % 360;
+  mapEl.style.transform = mapBearing ? 'rotate(' + mapBearing.toFixed(1) + 'deg)' : '';
+  syncMarkerRotations();
+}
+
+function touchAngleDeg(t1, t2) {
+  return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * 180 / Math.PI;
+}
+
+function shortestAngleDiff(fromDeg, toDeg) {
+  return ((toDeg - fromDeg + 540) % 360) - 180;
+}
+
+mapEl.addEventListener('touchstart', e => {
+  if (alignMode) return;
+  if (e.touches && e.touches.length === 2) {
+    isTwisting = true;
+    twistStartAngle = touchAngleDeg(e.touches[0], e.touches[1]);
+    twistStartBearing = mapBearing;
+    map.dragging.disable();
+  }
+}, { passive: true });
+
+mapEl.addEventListener('touchmove', e => {
+  if (!isTwisting || !e.touches || e.touches.length !== 2 || twistStartAngle === null) return;
+  const currentAngle = touchAngleDeg(e.touches[0], e.touches[1]);
+  const delta = shortestAngleDiff(twistStartAngle, currentAngle);
+  setMapBearing(twistStartBearing + delta);
+  if (e.cancelable) e.preventDefault();
+}, { passive: false });
+
+function endTwist(e) {
+  if (!isTwisting) return;
+  if (!e || !e.touches || e.touches.length < 2) {
+    isTwisting = false;
+    twistStartAngle = null;
+    if (!alignMode) {
+      map.dragging.enable();
+    }
+    map.invalidateSize();
+  }
+}
+
+mapEl.addEventListener('touchend', endTwist);
+mapEl.addEventListener('touchcancel', endTwist);
 
 function alignToNorth() {
-  if(typeof map.setBearing==='function') {
-    map.setBearing(0);
-  }
-  const mapContainer=map.getContainer();
-  if(mapContainer&&mapContainer.style.transform) {
-    mapContainer.style.transform='';
-  }
-  if(me) {
-    map.setView(me,map.getZoom(),{animate:true});
+  setMapBearing(0);
+  if (me) {
+    map.setView(me, map.getZoom(), { animate: true });
   } else {
-    map.setView(map.getCenter(),map.getZoom(),{animate:true});
+    map.setView(map.getCenter(), map.getZoom(), { animate: true });
   }
   map.invalidateSize();
   toast('Aligned to North');
 }
 
-$('northBtn').onclick=alignToNorth;
+$('northBtn').onclick = alignToNorth;
 
 let tileErrors=0;
 let tileLoaded=false;
@@ -1185,8 +1293,6 @@ map.on('zoomend',()=>{
   updateMini();
   map.invalidateSize();
 });
-
-const mapEl=map.getContainer();
 
 function startAlignment() {
   if(!wmsLayer) {
@@ -1395,7 +1501,7 @@ document.querySelectorAll('[data-tool]').forEach(b=>{
 });
 
 map.on('click',e=>{
-  if(alignMode)return;
+  if(alignMode||isTwisting)return;
 
   if(tool==='pin'&&pinPlacement) {
     createPin(e.latlng);
@@ -1514,6 +1620,7 @@ function drawPins() {
 
   $('pinManager').textContent='☷ Pins ('+pins.length+')';
 
+  syncMarkerRotations();
   render();
 }
 
@@ -1720,8 +1827,8 @@ function updateMini() {
   const z='z'+map.getZoom();
 
   if(me) {
-    const dirTxt=typeof headingDeg==='number'&&!Number.isNaN(headingDeg)
-      ?' · '+Math.round(headingDeg)+'°'
+    const dirTxt=typeof smoothedHeading==='number'&&!Number.isNaN(smoothedHeading)
+      ?' · '+Math.round(smoothedHeading)+'°'
       :'';
     $('miniGps').textContent=
       me.lat.toFixed(6)+', '+me.lng.toFixed(6)+' · '+z+dirTxt;
@@ -1849,6 +1956,7 @@ function goTo(latlng,label,zoom) {
   .addTo(searchLayer);
 
   map.setView(latlng,Math.min(zoom||18,20));
+  syncMarkerRotations();
   closePanel();
 }
 
@@ -2295,59 +2403,89 @@ $('cadSurvey').addEventListener('keydown',e=>{
   if(e.key==='Enter')cadastralSearch();
 });
 
-/* ================= GPS & HEADING ARROW ================= */
+/* ================= GPS & SMOOTHED PERSON MARKER ================= */
 
-function gpsIconHtml() {
-  const deg=typeof headingDeg==='number'&&!Number.isNaN(headingDeg)?headingDeg:0;
-  return '<div class="gps-wrap">'+
-    '<div class="gps-arrow" id="gpsArrow" style="transform:translateX(-50%) rotate('+deg+'deg);"></div>'+
-    '<div class="gps-core"></div>'+
-    '</div>';
+function personIconHtml() {
+  const deg = typeof smoothedHeading === 'number' && !Number.isNaN(smoothedHeading)
+    ? ((smoothedHeading + mapBearing) % 360 + 360) % 360
+    : ((mapBearing % 360) + 360) % 360;
+
+  return '<div class="person-wrap">' +
+    '<div class="person-rotator" id="personRotator" style="transform:rotate(' + deg.toFixed(1) + 'deg);">' +
+      '<div class="person-beam"></div>' +
+      '<div class="person-top-arrow"></div>' +
+      '<div class="person-figure">' +
+        '<div class="person-shoulders"></div>' +
+        '<div class="person-head"></div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
 }
 
-function applyHeadingRotation(deg) {
-  if(typeof deg!=='number'||Number.isNaN(deg))return;
-  headingDeg=((deg%360)+360)%360;
-  const arrow=document.getElementById('gpsArrow');
-  if(arrow) {
-    arrow.style.transform='translateX(-50%) rotate('+headingDeg+'deg)';
+function applyHeadingRotation(rawDeg) {
+  if (typeof rawDeg !== 'number' || Number.isNaN(rawDeg)) return;
+  const normalized = ((rawDeg % 360) + 360) % 360;
+  headingDeg = normalized;
+
+  if (smoothedHeading === null) {
+    smoothedHeading = normalized;
+  } else {
+    const diff = shortestAngleDiff(smoothedHeading, normalized);
+    // Ignore tiny sensor flutter under 2.2 degrees, then lag smoothly (alpha = 0.16)
+    if (Math.abs(diff) < 2.2) return;
+    smoothedHeading = ((smoothedHeading + diff * 0.16) % 360 + 360) % 360;
   }
+
+  syncMarkerRotations();
+  updateMini();
+}
+
+function getScreenOrientationDeg() {
+  if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+    return window.screen.orientation.angle;
+  }
+  if (typeof window.orientation === 'number') {
+    return window.orientation;
+  }
+  return 0;
 }
 
 function handleOrientationEvent(e) {
-  if(typeof e.webkitCompassHeading==='number'&&!Number.isNaN(e.webkitCompassHeading)) {
-    applyHeadingRotation(e.webkitCompassHeading);
+  const orient = getScreenOrientationDeg();
+
+  // iOS / WebKit provides true north compass heading of the device's top edge
+  if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading) && e.webkitCompassHeading >= 0) {
+    applyHeadingRotation(e.webkitCompassHeading + orient);
     return;
   }
-  if(typeof e.alpha==='number'&&!Number.isNaN(e.alpha)) {
-    const screenAngle=(window.screen&&window.screen.orientation&&typeof window.screen.orientation.angle==='number')
-      ?window.screen.orientation.angle
-      :(typeof window.orientation==='number'?window.orientation:0);
-    const compass=((360-e.alpha)+screenAngle)%360;
-    applyHeadingRotation(compass);
+
+  // Standard / Android deviceorientation: alpha increases counter-clockwise from North
+  if (typeof e.alpha === 'number' && !Number.isNaN(e.alpha)) {
+    const compassFromTop = (360 - e.alpha + orient) % 360;
+    applyHeadingRotation(compassFromTop);
   }
 }
 
 function startCompass() {
-  if(compassStarted)return;
-  compassStarted=true;
+  if (compassStarted) return;
+  compassStarted = true;
 
-  const attach=()=>{
-    if('ondeviceorientationabsolute' in window) {
-      window.addEventListener('deviceorientationabsolute',handleOrientationEvent,true);
+  const attach = () => {
+    if ('ondeviceorientationabsolute' in window) {
+      window.addEventListener('deviceorientationabsolute', handleOrientationEvent, true);
     }
-    window.addEventListener('deviceorientation',handleOrientationEvent,true);
+    window.addEventListener('deviceorientation', handleOrientationEvent, true);
   };
 
-  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function') {
-    document.addEventListener('click',function reqOnce(){
-      document.removeEventListener('click',reqOnce);
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    document.addEventListener('click', function reqOnce() {
+      document.removeEventListener('click', reqOnce);
       DeviceOrientationEvent.requestPermission()
-        .then(state=>{
-          if(state==='granted')attach();
+        .then(state => {
+          if (state === 'granted') attach();
         })
-        .catch(()=>{});
-    },{once:true});
+        .catch(() => {});
+    }, { once: true });
   } else {
     attach();
   }
@@ -2372,7 +2510,14 @@ function startGPS() {
         position.coords.longitude
       );
 
-      if(typeof position.coords.heading==='number'&&!Number.isNaN(position.coords.heading)&&position.coords.heading>=0) {
+      // Only use GPS course heading when moving noticeably (speed > 0.6 m/s)
+      if (
+        typeof position.coords.heading === 'number' &&
+        !Number.isNaN(position.coords.heading) &&
+        position.coords.heading >= 0 &&
+        typeof position.coords.speed === 'number' &&
+        position.coords.speed > 0.6
+      ) {
         applyHeadingRotation(position.coords.heading);
       }
 
@@ -2384,9 +2529,9 @@ function startGPS() {
           zIndexOffset:900,
           icon:L.divIcon({
             className:'',
-            html:gpsIconHtml(),
-            iconSize:[44,44],
-            iconAnchor:[22,22]
+            html:personIconHtml(),
+            iconSize:[52,52],
+            iconAnchor:[26,26]
           })
         }).addTo(map);
 
@@ -2398,14 +2543,15 @@ function startGPS() {
         }).addTo(map);
       } else {
         meMarker.setLatLng(me);
-        applyHeadingRotation(headingDeg??0);
         accuracyCircle
           .setLatLng(me)
           .setRadius(accuracy);
       }
 
-      const dirTxt=typeof headingDeg==='number'&&!Number.isNaN(headingDeg)
-        ?' · '+Math.round(headingDeg)+'°'
+      syncMarkerRotations();
+
+      const dirTxt=typeof smoothedHeading==='number'&&!Number.isNaN(smoothedHeading)
+        ?' · '+Math.round(smoothedHeading)+'°'
         :'';
 
       $('miniGps').textContent=
@@ -2606,6 +2752,7 @@ $('kmlImport').onchange=e=>{
     });
 
     if(bounds.length)map.fitBounds(bounds);
+    syncMarkerRotations();
     $('settings').close();
     toast('KML imported');
   };
