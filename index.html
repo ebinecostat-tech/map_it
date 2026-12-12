@@ -1010,13 +1010,24 @@ const ShiftWMS=L.TileLayer.WMS.extend({
   }
 });
 
-function applyWms() {
-  if(wmsLayer)map.removeLayer(wmsLayer);
+let ghostLayers=[];
 
+function applyWms(keepGhost) {
+  const old=wmsLayer;
   wmsLayer=null;
 
+  /* Remove any leftover ghost overlays unless we are mid-drag handover */
+  if(!keepGhost) {
+    ghostLayers.forEach(g=>{
+      if(map.hasLayer(g))map.removeLayer(g);
+    });
+    ghostLayers=[];
+  }
+
+  if(old&&!keepGhost&&map.hasLayer(old))map.removeLayer(old);
+
   if(config.wmsOn&&config.wmsUrl&&config.wmsName) {
-    wmsLayer=new ShiftWMS(config.wmsUrl,{
+    const layer=new ShiftWMS(config.wmsUrl,{
       layers:config.wmsName,
       format:'image/png',
       transparent:true,
@@ -1025,10 +1036,11 @@ function applyWms() {
       maxZoom:20
     });
 
-    wmsLayer.addTo(map);
+    wmsLayer=layer;
+    layer.addTo(map);
 
     const style=()=>{
-      const c=wmsLayer&&wmsLayer.getContainer();
+      const c=layer.getContainer();
 
       if(!c)return;
 
@@ -1037,8 +1049,24 @@ function applyWms() {
         :'none';
     };
 
-    wmsLayer.on('load',style);
+    style();
+    layer.on('load',style);
     setTimeout(style,200);
+
+    /* Keep the old (already dragged) overlay on screen until the new one has loaded */
+    if(old&&keepGhost) {
+      ghostLayers.push(old);
+
+      const drop=()=>{
+        if(map.hasLayer(old))map.removeLayer(old);
+        ghostLayers=ghostLayers.filter(g=>g!==old);
+      };
+
+      layer.once('load',drop);
+      setTimeout(drop,5000);
+    }
+  } else if(old&&keepGhost&&map.hasLayer(old)) {
+    map.removeLayer(old);
   }
 }
 
@@ -1128,18 +1156,17 @@ mapEl.addEventListener('pointerup',e=>{
 
   alignDrag=null;
 
-  const mpp=40075016.686*
-    Math.cos(map.getCenter().lat*Math.PI/180)/
-    (256*Math.pow(2,map.getZoom()));
+  if(!dx&&!dy)return;
 
-  config.offsetX+=dx*mpp;
-  config.offsetY-=dy*mpp;
+  /* map units (metres) per screen pixel at this zoom */
+  const mpp=40075016.686/(256*Math.pow(2,map.getZoom()));
 
-  const c=wmsLayer&&wmsLayer.getContainer();
+  /* The overlay moves WITH your finger, so the data window moves the opposite way */
+  config.offsetX-=dx*mpp;
+  config.offsetY+=dy*mpp;
 
-  if(c)c.style.transform='';
-
-  applyWms();
+  /* keep the dragged overlay visible until the new tiles are ready (no blink) */
+  applyWms(true);
   render();
 });
 
