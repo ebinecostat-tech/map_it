@@ -8,14 +8,14 @@
     const { map, getMe, toast, esc } = window.mapIT;
     const STORE_ITEMS = 'mapIT_med_items_v1';
     const STORE_REG = 'mapIT_med_reg_v1';
-    const STORE_GEO = 'mapIT_med_geo_v1';
+    const STORE_GEO = 'mapIT_med_pta_geo_v1';
 
     let items = loadJSON(STORE_ITEMS, []);
     let registry = loadJSON(STORE_REG, []);
-    let geoData = loadJSON(STORE_GEO, { erathu: null, kadampanad: null });
+    let districtGeo = loadJSON(STORE_GEO, null);
 
-    let activePanchayat = 'both';
-    let pickMode = null; // 'new' | { regIdx }
+    let activeLB = '__BOTH_EK__';
+    let pickMode = null;
     let medVisible = true;
 
     const boundaryLayer = L.layerGroup().addTo(map);
@@ -32,22 +32,32 @@
       } catch { toast('Storage full — export Excel backup'); }
     }
 
-    /* ---------- STYLES ---------- */
+    function getLBName(props = {}) {
+      const exact = ['LSGD', 'lsgd', 'LSGD_NAME', 'lsgd_name', 'LB_Name', 'lb_name', 'local_body', 'panchayat', 'PANCHAYAT'];
+      for (const k of exact) {
+        if (props[k]) return String(props[k]).trim();
+      }
+      const fuzzy = Object.keys(props).find(k => /lsgd|panchayat|local.*body|lb_?name|muni/i.test(k));
+      return fuzzy && props[fuzzy] ? String(props[fuzzy]).trim() : 'Pathanamthitta';
+    }
+
+    function getWardName(props = {}) {
+      const exact = ['Ward_Name', 'ward_name', 'WARD_NAME', 'NAME', 'name', 'Ward_No', 'ward_no', 'WARD_NO'];
+      for (const k of exact) {
+        if (props[k] !== undefined && props[k] !== null && props[k] !== '') return String(props[k]).trim();
+      }
+      return 'Ward';
+    }
+
     const style = document.createElement('style');
     style.textContent = `
-      #medBtn{
-        top:calc(110px + env(safe-area-inset-top)); right:10px;
-        width:43px; height:43px; border-radius:14px;
-        background:#dc2626; color:#fff; border:2px solid #fff;
-        font-size:20px; font-weight:900;
-      }
-      @media(max-width:600px){
-        #medBtn{ right:8px; top:calc(100px + env(safe-area-inset-top)); width:40px; height:40px; }
-      }
       #medDialog{ width:min(96vw,540px); max-height:88vh; padding:14px; }
       .med-tabs{ display:grid; grid-template-columns:repeat(3,1fr); gap:4px; background:#eef2f7; padding:3px; border-radius:11px; margin-bottom:10px; }
       .med-tabs button{ border:0; background:transparent; padding:8px 4px; border-radius:9px; font-weight:700; font-size:12px; cursor:pointer; color:#64748b; }
       .med-tabs button.on{ background:#fff; color:#172033; box-shadow:0 1px 4px #0002; }
+      .med-quick{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:8px; }
+      .med-quick button{ border:1px solid #dce3ec; background:#f8fafc; color:#172033; border-radius:9px; padding:8px 4px; font-weight:700; font-size:12px; cursor:pointer; }
+      .med-quick button.on{ background:#172033; color:#fff; border-color:#172033; }
       .med-list{ display:grid; gap:7px; max-height:48vh; overflow:auto; margin-top:8px; }
       .med-card{ border:1px solid #dce3ec; border-radius:11px; padding:9px 10px; background:#fff; font-size:12px; }
       .med-card.done{ opacity:.6; text-decoration:line-through; }
@@ -75,20 +85,26 @@
     `;
     document.head.appendChild(style);
 
-    /* ---------- RED MEDICAL FAB ---------- */
+    /* ---------- ADD "MI Survey" INSIDE PENCIL MENU (NO RED CROSS) ---------- */
+    const oldCross = document.getElementById('medBtn');
+    if (oldCross) oldCross.remove();
+
     const medBtn = document.createElement('button');
-    medBtn.id = 'medBtn';
-    medBtn.className = 'fab';
-    medBtn.title = 'Private Medical Survey';
-    medBtn.textContent = '✚';
-    document.body.appendChild(medBtn);
+    medBtn.type = 'button';
+    medBtn.id = 'miSurveyBtn';
+    medBtn.className = 'panel-btn';
+    medBtn.style.gridColumn = '1 / -1';
+    medBtn.textContent = '🏥 MI Survey';
+
+    const toolGrid = document.querySelector('#toolPanel .tool-grid');
+    if (toolGrid) toolGrid.appendChild(medBtn);
 
     /* ---------- DIALOG UI ---------- */
     const dlg = document.createElement('dialog');
     dlg.id = 'medDialog';
     dlg.innerHTML = `
       <div class="med-row" style="margin-bottom:10px">
-        <h2 style="margin:0;font-size:17px">🏥 Private Medical Survey</h2>
+        <h2 style="margin:0;font-size:17px">🏥 MI Survey · Pathanamthitta</h2>
         <button type="button" id="medClose" style="border:1px solid #dce3ec;background:#fff;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer">✕</button>
       </div>
 
@@ -99,12 +115,16 @@
       </div>
 
       <div id="mtab-map">
-        <div class="field">
-          <label>Panchayat Boundary</label>
+        <div class="med-quick">
+          <button type="button" data-q="erathu">Erathu</button>
+          <button type="button" data-q="kadampanad">Kadampanad</button>
+          <button type="button" data-q="both" class="on">Both</button>
+        </div>
+
+        <div class="field" style="margin-top:4px">
+          <label>All Pathanamthitta Local Bodies</label>
           <select id="medPanchayat">
-            <option value="both">Erathu + Kadampanad</option>
-            <option value="erathu">Erathu GP only</option>
-            <option value="kadampanad">Kadampanad GP only</option>
+            <option value="">Loading Pathanamthitta…</option>
           </select>
         </div>
 
@@ -121,16 +141,10 @@
 
         <div class="panel-section">
           <div class="field" style="margin:4px 0">
-            <label>Load / Update Ward GeoJSON (if not in repo)</label>
-            <div class="srow">
-              <select id="medGeoTarget" style="max-width:130px">
-                <option value="erathu">Erathu GP</option>
-                <option value="kadampanad">Kadampanad GP</option>
-              </select>
-              <input type="file" id="medGeoFile" accept=".geojson,.json" style="font-size:11px">
-            </div>
+            <label>Load / Replace pathanamthitta_wards.geojson</label>
+            <input type="file" id="medGeoFile" accept=".geojson,.json" style="font-size:11px">
           </div>
-          <div class="panel-hint" id="medGeoStatus">Checking boundary files…</div>
+          <div class="panel-hint" id="medGeoStatus">Checking pathanamthitta_wards.geojson…</div>
         </div>
       </div>
 
@@ -160,38 +174,49 @@
 
     const $m = id => dlg.querySelector('#' + id);
 
-    /* ---------- AUTO-LOAD REPO GEOJSON ---------- */
-    async function tryLoadRepoGeo(key, filename) {
-      if (geoData[key]) return;
-      try {
-        const res = await fetch(filename);
-        if (res.ok) {
-          geoData[key] = await res.json();
-          localStorage.setItem(STORE_GEO, JSON.stringify(geoData));
-        }
-      } catch {}
+    function syncQuickButtons() {
+      dlg.querySelectorAll('[data-q]').forEach(btn => {
+        const q = btn.dataset.q;
+        const on =
+          (q === 'both' && activeLB === '__BOTH_EK__') ||
+          (q === 'erathu' && /erath/i.test(activeLB)) ||
+          (q === 'kadampanad' && /kadampanad/i.test(activeLB));
+        btn.classList.toggle('on', on);
+      });
+    }
+
+    function populateLBDropdown() {
+      const sel = $m('medPanchayat');
+      if (!districtGeo || !districtGeo.features || !districtGeo.features.length) {
+        sel.innerHTML = '<option value="">No boundary file loaded</option>';
+        $m('medGeoStatus').textContent = 'Missing pathanamthitta_wards.geojson in repo (or load below)';
+        return;
+      }
+
+      const lbSet = new Set();
+      districtGeo.features.forEach(f => lbSet.add(getLBName(f.properties)));
+      const lbs = Array.from(lbSet).sort((a, b) => a.localeCompare(b));
+
+      sel.innerHTML =
+        `<option value="__BOTH_EK__">★ Erathu + Kadampanad (Both)</option>` +
+        `<option value="__ALL__">All Pathanamthitta (${lbs.length} Local Bodies)</option>` +
+        lbs.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+
+      sel.value = activeLB;
+      syncQuickButtons();
+      $m('medGeoStatus').textContent = `Loaded Pathanamthitta: ${lbs.length} local bodies · ${districtGeo.features.length} wards`;
     }
 
     function getActiveFeatures() {
-      const feats = [];
-      const add = (fc, pName) => {
-        if (!fc || !fc.features) return;
-        fc.features.forEach(f => {
-          const clone = JSON.parse(JSON.stringify(f));
-          clone.properties = clone.properties || {};
-          clone.properties._panchayat = pName;
-          feats.push(clone);
+      if (!districtGeo || !districtGeo.features) return [];
+      if (activeLB === '__ALL__') return districtGeo.features;
+      if (activeLB === '__BOTH_EK__') {
+        return districtGeo.features.filter(f => {
+          const n = getLBName(f.properties);
+          return /erath/i.test(n) || /kadampanad/i.test(n);
         });
-      };
-      if (activePanchayat === 'both' || activePanchayat === 'erathu') add(geoData.erathu, 'Erathu');
-      if (activePanchayat === 'both' || activePanchayat === 'kadampanad') add(geoData.kadampanad, 'Kadampanad');
-      return feats;
-    }
-
-    function updateGeoStatus() {
-      const eOk = geoData.erathu ? `Erathu (${geoData.erathu.features?.length || 0} wards)` : 'Erathu: missing';
-      const kOk = geoData.kadampanad ? `Kadampanad (${geoData.kadampanad.features?.length || 0} wards)` : 'Kadampanad: missing';
-      $m('medGeoStatus').textContent = `${eOk} · ${kOk}`;
+      }
+      return districtGeo.features.filter(f => getLBName(f.properties) === activeLB);
     }
 
     function drawBoundaries(fit = false) {
@@ -203,21 +228,24 @@
 
       const fc = { type: 'FeatureCollection', features: feats };
       const gj = L.geoJSON(fc, {
-        style: f => ({
-          color: f.properties._panchayat === 'Erathu' ? '#ef4444' : '#f59e0b',
-          weight: 2.5,
-          fillOpacity: 0.04
-        }),
+        style: f => {
+          const n = getLBName(f.properties);
+          const color = activeLB === '__BOTH_EK__' && /kadampanad/i.test(n) ? '#f59e0b' : '#ef4444';
+          return {
+            color,
+            weight: activeLB === '__ALL__' ? 1.5 : 2.5,
+            fillOpacity: 0.04
+          };
+        },
         onEachFeature: (f, layer) => {
-          const p = f.properties || {};
-          const wName = p.ward_name || p.Ward_Name || p.NAME || p.ward_no || p.WARD_NO || '';
-          if (wName) {
-            layer.bindTooltip(esc(String(wName)), {
-              permanent: false,
-              direction: 'center',
-              className: 'ward-lbl'
-            });
-          }
+          const wName = getWardName(f.properties);
+          const lb = getLBName(f.properties);
+          const lbl = (activeLB === '__ALL__' || activeLB === '__BOTH_EK__') ? `${lb} - ${wName}` : wName;
+          layer.bindTooltip(esc(lbl), {
+            permanent: false,
+            direction: 'center',
+            className: 'ward-lbl'
+          });
         }
       }).addTo(boundaryLayer);
 
@@ -232,16 +260,13 @@
       for (const f of getActiveFeatures()) {
         try {
           if (turf.booleanPointInPolygon(pt, f)) {
-            const p = f.properties || {};
-            const w = p.ward_name || p.Ward_Name || p.NAME || p.ward_no || p.WARD_NO || 'Ward';
-            return { panchayat: p._panchayat || '', ward: String(w) };
+            return { panchayat: getLBName(f.properties), ward: getWardName(f.properties) };
           }
         } catch {}
       }
-      return null; // outside active boundary
+      return null;
     }
 
-    /* ---------- DRAW MEDICAL PINS ---------- */
     const STATUS_META = {
       todo: { label: 'To Visit', color: '#dc2626', next: 'visited' },
       visited: { label: 'Visited', color: '#16a34a', next: 'revisit' },
@@ -280,7 +305,6 @@
       $m('medCount').textContent = items.length;
     }
 
-    /* ---------- ADD / EDIT ITEM ---------- */
     function promptAddItem(lat, lng, preset = {}) {
       const name = prompt('Institution Name:', preset.name || '');
       if (!name || !name.trim()) return null;
@@ -311,16 +335,15 @@
       return rec;
     }
 
-    /* ---------- OSM OVERPASS SCAN ---------- */
     async function scanOsm() {
       const feats = getActiveFeatures();
-      if (!feats.length) {
-        toast('Load Erathu or Kadampanad GeoJSON first');
-        return;
-      }
+      if (!feats.length) return toast('Load pathanamthitta_wards.geojson first');
+      if (activeLB === '__ALL__') return toast('Select Erathu, Kadampanad, Both, or one Panchayat before scanning');
+
       const b = L.geoJSON({ type: 'FeatureCollection', features: feats }).getBounds();
       const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
-      toast('Scanning OSM hospitals & clinics…');
+      const label = activeLB === '__BOTH_EK__' ? 'Erathu & Kadampanad' : activeLB;
+      toast(`Scanning OSM clinics in ${label}…`);
 
       const query = `[out:json][timeout:25];(
         node["amenity"~"hospital|clinic|doctors|dentist"](${bbox});
@@ -330,10 +353,7 @@
       );out center;`;
 
       try {
-        const res = await fetch('https://overpass-api.de/api/interpreter', {
-          method: 'POST',
-          body: query
-        });
+        const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
         const data = await res.json();
         let added = 0;
 
@@ -343,7 +363,7 @@
           if (!lat || !lng) return;
 
           const inside = detectWard(lat, lng);
-          if (!inside) return; // strictly clip outside panchayats
+          if (!inside) return;
 
           const t = el.tags || {};
           const name = t.name || t['name:en'] || t.healthcare || t.amenity || 'Unnamed Clinic';
@@ -369,13 +389,12 @@
         saveAll();
         drawMedPins();
         renderTable();
-        toast(`Scan complete: ${added} new institutions inside boundary`);
-      } catch (err) {
+        toast(`Scan complete: ${added} new institutions inside ${label}`);
+      } catch {
         toast('OSM scan failed — check internet');
       }
     }
 
-    /* ---------- TABLE TAB ---------- */
     function renderTable() {
       const f = $m('medFilterStatus').value;
       const list = items.filter(it => f === 'all' || it.status === f);
@@ -432,7 +451,6 @@
       });
     }
 
-    /* ---------- REGISTRY / K-SMART TAB ---------- */
     function renderRegistry() {
       $m('regCount').textContent = registry.length;
       if (!registry.length) {
@@ -481,7 +499,6 @@
       });
     }
 
-    /* ---------- EXCEL IMPORT & EXPORT ---------- */
     $m('medRegFile').onchange = async e => {
       const f = e.target.files?.[0];
       if (!f || !window.XLSX) return;
@@ -512,7 +529,7 @@
       const ws = XLSX.utils.json_to_sheet(items.map(it => ({
         Name: it.name,
         System: it.system,
-        Panchayat: it.panchayat,
+        LocalBody: it.panchayat,
         Ward: it.ward,
         Status: (STATUS_META[it.status] || STATUS_META.todo).label,
         RegNo: it.regNo,
@@ -527,9 +544,29 @@
       toast('Excel exported');
     };
 
-    /* ---------- EVENTS ---------- */
+    /* ---------- QUICK BUTTONS (ERATHU / KADAMPANAD / BOTH) ---------- */
+    dlg.querySelectorAll('[data-q]').forEach(btn => {
+      btn.onclick = () => {
+        if (!districtGeo || !districtGeo.features) return toast('Load pathanamthitta_wards.geojson first');
+        const q = btn.dataset.q;
+        if (q === 'both') {
+          activeLB = '__BOTH_EK__';
+        } else {
+          const rx = q === 'erathu' ? /erath/i : /kadampanad/i;
+          const match = districtGeo.features.map(f => getLBName(f.properties)).find(n => rx.test(n));
+          if (!match) return toast(`Could not find ${q} in GeoJSON`);
+          activeLB = match;
+        }
+        $m('medPanchayat').value = activeLB;
+        syncQuickButtons();
+        drawBoundaries(true);
+      };
+    });
+
     medBtn.onclick = () => {
-      updateGeoStatus();
+      const panel = document.getElementById('toolPanel');
+      if (panel) panel.classList.remove('open');
+      populateLBDropdown();
       renderTable();
       renderRegistry();
       dlg.showModal();
@@ -544,7 +581,8 @@
     });
 
     $m('medPanchayat').onchange = e => {
-      activePanchayat = e.target.value;
+      activeLB = e.target.value;
+      syncQuickButtons();
       drawBoundaries(true);
     };
 
@@ -580,12 +618,12 @@
       const f = e.target.files?.[0];
       if (!f) return;
       try {
-        const key = $m('medGeoTarget').value;
-        geoData[key] = JSON.parse(await f.text());
-        localStorage.setItem(STORE_GEO, JSON.stringify(geoData));
-        updateGeoStatus();
+        districtGeo = JSON.parse(await f.text());
+        try { localStorage.setItem(STORE_GEO, JSON.stringify(districtGeo)); } catch {}
+        activeLB = '__BOTH_EK__';
+        populateLBDropdown();
         drawBoundaries(true);
-        toast(`Loaded ${key} ward boundaries`);
+        toast('Loaded Pathanamthitta boundaries');
       } catch {
         toast('Invalid GeoJSON file');
       }
@@ -604,15 +642,18 @@
       }
     });
 
-    /* ---------- BOOT ---------- */
-    Promise.all([
-      tryLoadRepoGeo('erathu', 'erathu_wards.geojson'),
-      tryLoadRepoGeo('kadampanad', 'kadampanad_wards.geojson')
-    ]).then(() => {
-      updateGeoStatus();
-      drawBoundaries(false);
-      drawMedPins();
-    });
+    /* ---------- AUTO-LOAD REPO FILE ---------- */
+    fetch('pathanamthitta_wards.geojson')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (data) districtGeo = data;
+      })
+      .catch(() => {})
+      .finally(() => {
+        populateLBDropdown();
+        drawBoundaries(false);
+        drawMedPins();
+      });
   }
 
   if (window.mapIT) initMedicalModule();
