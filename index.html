@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
 
 <script>
 /* Load Leaflet with automatic CDN fallback */
@@ -2856,9 +2859,14 @@ $('exportPins').onclick=()=>shareOrDownload(buildExportFiles(),'Saved Pins Expor
 render();
 updateMini();
 
+window.mapIT = { map, getMe: () => me, toast, esc };
+window.dispatchEvent(new Event('mapit:ready'));
+
 })();
 });
 </script>
 
+<script src="medical.js"></script>
 </body>
 </html>
+
